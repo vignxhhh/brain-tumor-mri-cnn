@@ -2,31 +2,147 @@
 
 # 🧠 Brain Tumor MRI Classification
 
-### OpenCV preprocessing + a Convolutional Neural Network, built from scratch
+### OpenCV preprocessing + CNNs, from a hand-built network to a fine-tuned EfficientNetB3
 
 Classifies brain MRI scans as **glioma**, **meningioma**, **pituitary tumor**, or **normal**,
 with a leak-free train / validation / test split.
 
-[![Test accuracy](https://img.shields.io/badge/test%20accuracy-94.0%25-2ea44f?style=for-the-badge)](#-results)
-[![Macro F1](https://img.shields.io/badge/macro%20F1-0.943-2ea44f?style=for-the-badge)](#-results)
+[![Test accuracy](https://img.shields.io/badge/test%20accuracy-98.1%25-2ea44f?style=for-the-badge)](#-results)
+[![Macro F1](https://img.shields.io/badge/macro%20F1-0.982-2ea44f?style=for-the-badge)](#-results)
+[![MCC](https://img.shields.io/badge/MCC-0.974-2ea44f?style=for-the-badge)](#-results)
 [![Images](https://img.shields.io/badge/images-21%2C672-blue?style=for-the-badge)](#-dataset)
 
 [![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![TensorFlow](https://img.shields.io/badge/TensorFlow-Keras-FF6F00?logo=tensorflow&logoColor=white)](https://www.tensorflow.org/)
 [![OpenCV](https://img.shields.io/badge/OpenCV-4.x-5C3EE8?logo=opencv&logoColor=white)](https://opencv.org/)
+[![Keras Tuner](https://img.shields.io/badge/Keras%20Tuner-Hyperband-D00000?logo=keras&logoColor=white)](https://keras.io/keras_tuner/)
 [![scikit-learn](https://img.shields.io/badge/scikit--learn-F7931E?logo=scikitlearn&logoColor=white)](https://scikit-learn.org/)
-[![Kaggle](https://img.shields.io/badge/Trained%20on-Kaggle%20GPU-20BEFF?logo=kaggle&logoColor=white)](https://www.kaggle.com/code/vigneshwarpa/brain-tumor-mri-classification-opencv-cnn)
+[![Kaggle](https://img.shields.io/badge/Trained%20on-Kaggle%20GPU-20BEFF?logo=kaggle&logoColor=white)](https://www.kaggle.com/)
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/vignxhhh/brain-tumor-mri-cnn/blob/main/brain_tumor_cnn.ipynb)
-[![Open in Kaggle](https://kaggle.com/static/images/open-in-kaggle.svg)](https://www.kaggle.com/code/vigneshwarpa/brain-tumor-mri-classification-opencv-cnn)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/vignxhhh/brain-tumor-mri-cnn/blob/main/brain_tumor_cnn_v3.ipynb)
 
-[Results](#-results) · [How it works](#%EF%B8%8F-how-it-works) · [OpenCV preprocessing](#-opencv-preprocessing) · [Dataset](#-dataset) · [Run it](#-run-it-yourself) · [Limitations](#%EF%B8%8F-limitations)
+[Results](#-results) · [Versions](#-how-the-model-improved-v1--v3) · [How it works](#%EF%B8%8F-how-it-works) · [OpenCV preprocessing](#-opencv-preprocessing) · [Dataset](#-dataset) · [Run it](#-run-it-yourself) · [Limitations](#%EF%B8%8F-limitations)
 
 </div>
 
 ---
 
 ## 📊 Results
+
+**Final model: EfficientNetB3 fine-tuned at 300×300. 98.1% accuracy (456 of 465) on held-out original scans**
+that were never seen in training in any form.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/results_by_version_dark.png">
+  <img src="images/results_by_version_light.png" alt="Accuracy on 465 held-out test scans: v1 94.0%, tuned CNN 92.7%, EfficientNetB0 94.6%, v2.1 ensemble 94.8%, EfficientNetB3 98.1%">
+</picture>
+
+### All classification metrics: final model
+
+| Metric | Original test scans (465) | All test images (3,255) |
+|:--|:--:|:--:|
+| **Accuracy** | **98.06%** | 98.03% |
+| Error rate | 1.94% | 1.97% |
+| Balanced accuracy | 98.34% | 98.23% |
+| Precision (macro) | 0.981 | — |
+| Recall / sensitivity (macro) | 0.983 | — |
+| Specificity (macro) | 0.993 | — |
+| F1 score (macro) | 0.982 | 0.982 |
+| Cohen's kappa | 0.974 | — |
+| Matthews correlation coefficient (MCC) | 0.974 | 0.973 |
+| ROC-AUC (macro, one-vs-rest) | 0.998 | — |
+| PR-AUC (macro) | 0.995 | — |
+| Log loss | 0.128 | — |
+| Top-2 accuracy | 99.6% | — |
+
+**Per class** (original test scans)
+
+| Class | Precision | Recall (sensitivity) | Specificity | F1 | ROC-AUC | PR-AUC | Scans |
+|:--|:--:|:--:|:--:|:--:|:--:|:--:|--:|
+| 🔴 Glioma | 0.992 | 0.963 | 0.997 | 0.977 | 0.998 | 0.997 | 135 |
+| 🟠 Meningioma | 0.964 | 0.971 | 0.985 | 0.967 | 0.996 | 0.993 | 137 |
+| 🟢 Normal | 0.985 | **1.000** | 0.998 | 0.993 | 0.999 | 0.988 | 66 |
+| 🔵 Pituitary | 0.985 | **1.000** | 0.994 | 0.992 | 1.000 | 1.000 | 127 |
+
+Every normal and every pituitary scan in the test set was classified correctly. Glioma remains the hardest class
+(96.3% recall), mostly because it can resemble meningioma.
+
+---
+
+## 📈 How the model improved (v1 → v3)
+
+Every version is scored on **the same 465 held-out original test scans** (same split, same seed).
+
+| Version | What changed | Accuracy | Balanced acc. | Macro F1 | MCC | Notebook |
+|:--|:--|:--:|:--:|:--:|:--:|:--|
+| **v1** | Hand-designed CNN (4 conv blocks, 1.2M params), 224px | 94.0% | 94.8% | 0.944 | 0.918 | [`brain_tumor_cnn.ipynb`](brain_tumor_cnn.ipynb) |
+| **v2** | CNN architecture + hyperparameters searched with **Keras Tuner** | 92.7% | 92.7% | 0.929 | 0.901 | [`brain_tumor_cnn_v2.ipynb`](brain_tumor_cnn_v2.ipynb) |
+| **v2** | Transfer learning: **EfficientNetB0**, 224px | 94.6% | 95.0% | 0.949 | 0.927 | [`brain_tumor_cnn_v2.ipynb`](brain_tumor_cnn_v2.ipynb) |
+| **v2.1** | Ensemble + test-time augmentation of the v1/v2 models | 94.8% | 95.2% | 0.951 | 0.930 | [`brain_tumor_cnn_v2_1_ensemble.ipynb`](brain_tumor_cnn_v2_1_ensemble.ipynb) |
+| **v3** | **EfficientNetB3 at 300px**, cosine LR schedule, label smoothing | **98.1%** | **98.3%** | **0.982** | **0.974** | [`brain_tumor_cnn_v3.ipynb`](brain_tumor_cnn_v3.ipynb) |
+
+The v1 row comes from re-scoring the saved v1 model with the v2 evaluation code (the v1 notebook itself reports
+macro F1 0.943 with its original evaluation).
+
+<details>
+<summary><b>🔧 Hyperparameter optimization with Keras Tuner (v2)</b></summary>
+<br>
+
+Keras Tuner's **Hyperband** algorithm trained **30 CNN configurations** (about 2 hours on a T4 GPU), keeping the
+best by validation accuracy. The test set was never used during the search.
+
+| Hyperparameter | Searched | Best found |
+|:--|:--|:--:|
+| Convolution blocks | 3, 4, 5 | 5 |
+| Filters in the first block (doubling per block) | 16, 32, 48 | 32 |
+| Kernel size | 3×3, 5×5 | 3×3 |
+| Conv layers per block | 1, 2 | 2 |
+| Dropout after each block | 0.0 – 0.3 | 0.2 |
+| Dense units | 128, 256, 512 | 128 |
+| Dropout before the output | 0.2 – 0.5 | 0.2 |
+| L2 weight decay | 0, 1e-5, 1e-4 | 1e-5 |
+| Learning rate | 1e-4 – 3e-3 (log) | 1.6e-4 |
+| Optimizer | Adam, AdamW | Adam |
+| Batch size | 16, 32, 64 | 64 |
+
+**Finding:** the tuned CNN (92.7%) did not beat the hand-designed v1 (94.0%). To save GPU time the search ran
+on 128×128 images, and the configuration that won at 128px did not transfer to 224px. This shows that the v1
+design was already well suited to the data, and that resolution matters more than layer counts here.
+
+</details>
+
+<details>
+<summary><b>🏆 What made v3 work</b></summary>
+<br>
+
+- **Bigger pretrained network:** EfficientNetB3 (10.8M parameters) instead of B0, starting from ImageNet weights.
+- **Higher resolution:** 300×300, B3's native size, keeps more fine tumor texture than 224×224.
+- **Two-phase fine-tuning:** train a new head with the backbone frozen, then fine-tune the whole network with
+  AdamW, a cosine-decaying learning rate and BatchNorm layers frozen.
+- **Label smoothing (0.1)** keeps the model from becoming over-confident, which improves calibration (log loss).
+- Training stopped at the best validation epoch (22) and took about 2.4 hours on a Kaggle T4 GPU.
+
+An ensemble of B3 with the earlier models, chosen on the validation set, matched B3 on the original test scans
+(98.06%) and was slightly better on all test images (98.2%). B3 alone is kept as the final model because it is
+simpler and does nearly all the work.
+
+</details>
+
+<details>
+<summary><b>🛡️ How the results are kept honest</b></summary>
+<br>
+
+- **Leak-free split:** every augmented copy of a scan stays in the same split as its original (details below).
+- **Test set used once per model:** early stopping, hyperparameter search and ensemble selection all use the
+  **validation set**. Choosing anything by test score would inflate the result.
+- **Same test set for every version**, so the v1 → v3 improvement is a fair comparison.
+- **Original scans only** is the headline number, since augmented copies of a test scan are not independent images.
+
+</details>
+
+<details>
+<summary><b>v1 baseline results (hand-designed CNN)</b></summary>
+<br>
 
 | Evaluated on | Images | Accuracy | Macro F1 |
 |:--|--:|:--:|:--:|
@@ -82,6 +198,8 @@ Green titles are correct predictions; red titles are wrong. Each title shows the
 
 </details>
 
+</details>
+
 ---
 
 ## ⚙️ How it works
@@ -94,11 +212,11 @@ flowchart TB
     end
     subgraph S2["② OpenCV preprocessing"]
         direction LR
-        D["Grayscale +<br/>denoise"] --> E["Find head contour<br/>+ crop"] --> F["CLAHE contrast<br/>+ resize 224×224"]
+        D["Grayscale +<br/>denoise"] --> E["Find head contour<br/>+ crop"] --> F["CLAHE contrast<br/>+ resize 224 or 300px"]
     end
-    subgraph S3["③ CNN"]
+    subgraph S3["③ CNNs"]
         direction LR
-        G["4 conv blocks<br/>1.2M parameters"] --> H["Train<br/>early stopping · LR schedule"] --> I["Evaluate<br/>94.0% on held-out scans"]
+        G["v1 CNN → Keras Tuner<br/>→ EfficientNetB3"] --> H["Train<br/>early stopping · LR schedule"] --> I["Evaluate<br/>98.1% on held-out scans"]
     end
     S1 --> S2 --> S3
 
@@ -113,9 +231,11 @@ flowchart TB
 | Stage | Details |
 |:--|:--|
 | **Split** | 70% train / 15% validation / 15% test, stratified by class and grouped by **original scan**: 15,169 / 3,248 / 3,255 images |
-| **Preprocessing** | OpenCV pipeline (below) → 224 × 224 grayscale, pixels scaled to [0, 1] |
-| **Model** | 4 blocks of (Conv 3×3 → BatchNorm → ReLU) ×2 → MaxPool → Dropout, with 32 → 64 → 128 → 256 filters, then Global Average Pooling → Dense(256) → Dropout(0.4) → Softmax(4) |
-| **Training** | Adam (lr 1e-3), sparse categorical cross-entropy, balanced class weights, on-the-fly flip / rotation / zoom, EarlyStopping (patience 8), ReduceLROnPlateau, ModelCheckpoint |
+| **Preprocessing** | OpenCV pipeline (below) → grayscale, 224 × 224 (v1, v2) or 300 × 300 (v3), pixels scaled to [0, 1] |
+| **Final model (v3)** | EfficientNetB3 (ImageNet weights), grayscale repeated to 3 channels → Global Average Pooling → Dropout(0.4) → Softmax(4) |
+| **Baseline model (v1)** | 4 blocks of (Conv 3×3 → BatchNorm → ReLU) ×2 → MaxPool → Dropout, with 32 → 64 → 128 → 256 filters, then Global Average Pooling → Dense(256) → Dropout(0.4) → Softmax(4) |
+| **Training (v3)** | Head first (Adam 1e-3, 5 epochs), then full fine-tuning (AdamW, cosine decay from 1e-4, label smoothing 0.1, BatchNorm frozen), class weights, early stopping on validation accuracy |
+| **Training (v1)** | Adam (lr 1e-3), sparse categorical cross-entropy, balanced class weights, on-the-fly flip / rotation / zoom, EarlyStopping (patience 8), ReduceLROnPlateau, ModelCheckpoint |
 | **Evaluation** | Reported on all test images **and** on original scans only |
 
 <details>
@@ -136,7 +256,7 @@ scan appears in two splits.
 </details>
 
 <details>
-<summary><b>🧱 Model architecture</b></summary>
+<summary><b>🧱 v1 CNN architecture</b></summary>
 <br>
 
 ```
@@ -182,7 +302,7 @@ before it reaches the CNN:
 | 6 | Find the head | `cv2.findContours` | The largest external contour is the head |
 | 7 | Crop | `cv2.boundingRect` + slicing | Cuts away background so the head fills the frame |
 | 8 | Boost contrast | `cv2.createCLAHE` | Local histogram equalisation makes tumor boundaries stand out |
-| 9 | Resize | `cv2.resize(..., interpolation=cv2.INTER_AREA)` | Every image becomes 224×224; `INTER_AREA` is best for shrinking |
+| 9 | Resize | `cv2.resize(..., interpolation=cv2.INTER_AREA)` | Every image becomes 224×224 (300×300 for v3); `INTER_AREA` is best for shrinking |
 
 The threshold adapts to each image's own background level, so brightened scans (grey background instead of black)
 are still cropped correctly. If no head outline is found, the full image is used instead of failing.
@@ -230,10 +350,15 @@ The images are **not** included in this repository. Download them from Kaggle.
 <summary><b>Option 1: Kaggle (easiest, free GPU)</b></summary>
 <br>
 
-1. Open the notebook on Kaggle with the badge at the top, or import `brain_tumor_cnn.ipynb` into a new Kaggle notebook.
+1. Import a notebook into a new Kaggle notebook: `brain_tumor_cnn_v3.ipynb` for the final model, or
+   `brain_tumor_cnn.ipynb` for the v1 baseline.
 2. **Add Input** → search *Brain MRI images dataset* (Babar Ali) → **+**.
-3. **Settings → Accelerator → GPU T4 x2**.
-4. **Run All**. The first cell finds the dataset automatically. Training takes about 1.5 hours.
+3. **Settings → Accelerator → GPU T4 x2**, and **Internet On** (v3 downloads the EfficientNetB3 weights).
+4. **Save Version → Save & Run All (Commit)** so it runs in the background. The first cell finds the dataset
+   automatically. v3 takes about 2.5 hours; v1 about 1.5 hours.
+
+The v2, v2.1 and v3 notebooks can also load the earlier models (attach them as inputs) to include them in their
+comparisons and ensembles; each notebook's introduction lists the inputs it uses.
 
 </details>
 
@@ -257,7 +382,7 @@ cd brain-tumor-mri-cnn
 pip install -r requirements.txt
 
 # download the dataset from Kaggle and unzip it so the class folders are under data/mri/
-jupyter notebook brain_tumor_cnn.ipynb
+jupyter notebook brain_tumor_cnn_v3.ipynb
 ```
 
 A GPU is strongly recommended. On a CPU, set the environment variable `IMG_SIZE=128` to speed things up.
@@ -268,7 +393,8 @@ A GPU is strongly recommended. On a CPU, set the environment variable `IMG_SIZE=
 <summary><b>Use the trained model without retraining</b></summary>
 <br>
 
-`models/best_model.keras` (15 MB) is the trained network. To classify a new scan, run the notebook's preprocessing
+`models/best_model.keras` (15 MB) is the trained **v1** network. The v3 EfficientNetB3 model is too large for
+this repository; running `brain_tumor_cnn_v3.ipynb` produces it as `efficientnetb3_final.keras`. To classify a new scan, run the notebook's preprocessing
 and prediction cells and then:
 
 ```python
@@ -279,8 +405,8 @@ label, scores = predict_image("path/to/scan.jpg", model)   # applies the same Op
 print(label, scores)
 ```
 
-The model expects images preprocessed exactly as in training (OpenCV crop + CLAHE, 224×224 grayscale), which
-`predict_image` handles for you.
+Each model expects images preprocessed exactly as in its training (OpenCV crop + CLAHE, grayscale, 224×224 for
+v1 or 300×300 for v3).
 
 </details>
 
@@ -290,10 +416,13 @@ The model expects images preprocessed exactly as in training (OpenCV crop + CLAH
 
 ```
 brain-tumor-mri-cnn/
-├── brain_tumor_cnn.ipynb   # complete workflow: data → OpenCV → CNN → evaluation → prediction
+├── brain_tumor_cnn.ipynb                 # v1: data → OpenCV → hand-designed CNN → evaluation → prediction
+├── brain_tumor_cnn_v2.ipynb              # v2: Keras Tuner search, all metrics, EfficientNetB0 comparison
+├── brain_tumor_cnn_v2_1_ensemble.ipynb   # v2.1: ensembles + test-time augmentation, chosen on validation
+├── brain_tumor_cnn_v3.ipynb              # v3 (final): EfficientNetB3 at 300px + ensemble comparison
 ├── models/
-│   └── best_model.keras    # trained model (lowest validation loss)
-├── images/                 # figures used in this README
+│   └── best_model.keras                  # trained v1 model
+├── images/                               # figures used in this README
 ├── requirements.txt
 └── README.md
 ```
@@ -303,7 +432,8 @@ brain-tumor-mri-cnn/
 ## ⚠️ Limitations
 
 - Results come from **one dataset**. Scans from other hospitals, MRI machines or imaging protocols may score lower.
-- **Glioma and meningioma** are the hardest pair to separate, and some gliomas are missed as normal.
+- **Glioma and meningioma** are the hardest pair to separate; glioma has the lowest recall (96.3%) in the final model.
+- The test set has 465 original scans, so each scan is worth about 0.2 percentage points of accuracy.
 - Each prediction looks at a single 2D slice, not a full 3D MRI volume.
 - This is a student learning project and is **not a medical device**. It must not be used for diagnosis.
 
