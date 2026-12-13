@@ -27,6 +27,31 @@ with a leak-free train / validation / test split.
 
 ---
 
+## 👋 At a glance
+
+<table>
+<tr>
+<td width="25%" valign="top"><b>🎯 Task</b><br><br>Look at one brain MRI slice and say which of 4 classes it is: <b>glioma</b>, <b>meningioma</b>, <b>pituitary tumor</b> or <b>normal</b>.</td>
+<td width="25%" valign="top"><b>🗂 Data</b><br><br><b>21,672</b> MRI images from <b>3,096</b> original scans (each scan plus 6 augmented copies), from a public Kaggle dataset.</td>
+<td width="25%" valign="top"><b>🛠 Approach</b><br><br><b>OpenCV</b> cleans and crops every scan, then <b>CNNs</b> learn to classify them: a hand-built CNN, a Keras Tuner search, then a fine-tuned <b>EfficientNetB3</b>.</td>
+<td width="25%" valign="top"><b>🏁 Result</b><br><br><b>98.1%</b> accuracy (456 of 465) on held-out scans the model never saw, up from <b>94.0%</b> in v1.</td>
+</tr>
+</table>
+
+```mermaid
+flowchart LR
+    A["🖼️ MRI scan"] --> B["🔬 OpenCV<br/>crop · denoise · contrast"] --> C["🧠 CNN<br/>EfficientNetB3"] --> D["📋 Prediction<br/>glioma · meningioma<br/>pituitary · normal"]
+    classDef step fill:#1f6feb22,stroke:#1f6feb
+    class A,B,C,D step
+```
+
+> [!IMPORTANT]
+> All reported scores come from **scans the model never saw during training, not even as a flipped or rotated
+> copy**. Many public notebooks for this dataset split the files randomly, which leaks copies of test images into
+> training and inflates accuracy. See [how the results are kept honest](#-how-the-model-improved-v1--v3).
+
+---
+
 ## 📊 Results
 
 **Final model: EfficientNetB3 fine-tuned at 300×300. 98.1% accuracy (456 of 465) on held-out original scans**
@@ -67,11 +92,66 @@ that were never seen in training in any form.
 Every normal and every pituitary scan in the test set was classified correctly. Glioma remains the hardest class
 (96.3% recall), mostly because it can resemble meningioma.
 
+> [!TIP]
+> **New to these metrics?** Accuracy alone can hide problems when classes differ in size (the normal class has
+> about half as many scans as the others). Balanced accuracy, macro F1 and MCC treat every class fairly, and all of
+> them are above 0.97 here. Open the guide below for a plain-language explanation of each one.
+
+<details>
+<summary><b>📖 What each metric means</b> (click to expand)</summary>
+<br>
+
+Think of one class at a time, for example *glioma*. Every test scan is then a **true positive** (glioma, predicted
+glioma), **false negative** (glioma, missed), **false positive** (not glioma, but predicted glioma) or **true
+negative** (not glioma, correctly ruled out).
+
+| Metric | Plain-language meaning | Here |
+|:--|:--|:--:|
+| **Accuracy** | Share of all scans classified correctly | 98.1% |
+| **Precision** | When the model says "glioma", how often is it right? | 0.981 |
+| **Recall (sensitivity)** | Of all real gliomas, how many did it find? The key number for not missing tumors | 0.983 |
+| **Specificity** | Of all scans that are *not* glioma, how many did it correctly rule out? | 0.993 |
+| **F1 score** | One number balancing precision and recall | 0.982 |
+| **Balanced accuracy** | Average recall over the 4 classes; not inflated by the bigger classes | 98.3% |
+| **Cohen's kappa** | Agreement with the true labels beyond lucky guessing (1 = perfect, 0 = chance) | 0.974 |
+| **MCC** | Correlation between predictions and truth, using the whole confusion matrix (1 = perfect) | 0.974 |
+| **ROC-AUC** | Chance the model ranks a random positive above a random negative, across all thresholds | 0.998 |
+| **PR-AUC** | Precision-recall trade-off across thresholds; more telling than ROC-AUC for smaller classes | 0.995 |
+| **Log loss** | How well the predicted *probabilities* match reality; lower is better | 0.128 |
+| **Top-2 accuracy** | True class is among the model's two most likely guesses | 99.6% |
+
+"Macro" means the metric is computed for each class and then averaged, so every class counts equally.
+
+</details>
+
 ---
 
 ## 📈 How the model improved (v1 → v3)
 
 Every version is scored on **the same 465 held-out original test scans** (same split, same seed). Click a version to open its notebook.
+
+```mermaid
+flowchart LR
+    V1["<b>v1</b><br/>Hand-designed CNN<br/>224px<br/><b>94.0%</b>"]
+    V2A["<b>v2</b><br/>Keras Tuner search<br/>30 CNN configurations<br/><b>92.7%</b>"]
+    V2B["<b>v2</b><br/>EfficientNetB0<br/>transfer learning, 224px<br/><b>94.6%</b>"]
+    V21["<b>v2.1</b><br/>Ensemble + TTA<br/>of v1 and v2 models<br/><b>94.8%</b>"]
+    V3["<b>v3 ✅</b><br/>EfficientNetB3<br/>300px, stronger fine-tuning<br/><b>98.1%</b>"]
+    V1 --> V2A
+    V1 --> V2B
+    V2A --> V21
+    V2B --> V21
+    V21 --> V3
+
+    classDef base fill:#6e768122,stroke:#6e7681
+    classDef miss fill:#d2992222,stroke:#d29922
+    classDef ok fill:#1f6feb22,stroke:#1f6feb
+    classDef win fill:#2ea44f33,stroke:#2ea44f,stroke-width:2px
+    class V1 base
+    class V2A miss
+    class V2B,V21 ok
+    class V3 win
+```
 
 | Version | What changed | Accuracy | Balanced acc. | Macro F1 | MCC |
 |:--|:--|:--:|:--:|:--:|:--:|
@@ -90,6 +170,20 @@ macro F1 0.943 with its original evaluation).
 
 Keras Tuner's **Hyperband** algorithm trained **30 CNN configurations** (about 2 hours on a T4 GPU), keeping the
 best by validation accuracy. The test set was never used during the search.
+
+**How Hyperband saves time:** it starts many random configurations with a small training budget, keeps the best
+third, gives those more epochs, and repeats. Weak configurations are dropped early, so the GPU time goes to the
+promising ones.
+
+```mermaid
+flowchart LR
+    A["🎲 Many random<br/>CNN configurations"] -->|"train 3 epochs"| B["Keep the<br/>best ⅓"]
+    B -->|"train up to 7 epochs"| C["Keep the<br/>best ⅓"]
+    C -->|"train up to 20 epochs"| D["🏆 Best<br/>configuration"]
+    D --> E["Retrain at full<br/>224px resolution"]
+    classDef s fill:#d0000022,stroke:#d00000
+    class A,B,C,D,E s
+```
 
 | Hyperparameter | Searched | Best found |
 |:--|:--|:--:|
@@ -115,6 +209,22 @@ design was already well suited to the data, and that resolution matters more tha
 <summary><b>🏆 What made v3 work</b></summary>
 <br>
 
+```mermaid
+flowchart LR
+    IN["MRI scan<br/>300×300<br/>grayscale"] --> AUG["Augmentation<br/>flip · rotate<br/>zoom · contrast"] --> RGB["Repeat to<br/>3 channels"] --> B3["EfficientNetB3<br/>backbone<br/>ImageNet weights"] --> GAP["Global average<br/>pooling"] --> DO["Dropout 0.4"] --> OUT["Softmax<br/>4 classes"]
+    classDef pre fill:#8957e522,stroke:#8957e5
+    classDef net fill:#2ea44f22,stroke:#2ea44f
+    class IN,AUG,RGB pre
+    class B3,GAP,DO,OUT net
+```
+
+```mermaid
+flowchart LR
+    P1["<b>Phase 1</b><br/>Backbone frozen<br/>train only the new head<br/>Adam, lr 1e-3, 5 epochs"] --> P2["<b>Phase 2</b><br/>Unfreeze the backbone<br/>BatchNorm stays frozen<br/>AdamW, cosine decay from 1e-4<br/>label smoothing 0.1"] --> P3["<b>Early stopping</b><br/>on validation accuracy<br/>best epoch restored"]
+    classDef p fill:#1f6feb22,stroke:#1f6feb
+    class P1,P2,P3 p
+```
+
 - **Bigger pretrained network:** EfficientNetB3 (10.8M parameters) instead of B0, starting from ImageNet weights.
 - **Higher resolution:** 300×300, B3's native size, keeps more fine tumor texture than 224×224.
 - **Two-phase fine-tuning:** train a new head with the backbone frozen, then fine-tune the whole network with
@@ -131,6 +241,22 @@ simpler and does nearly all the work.
 <details>
 <summary><b>🛡️ How the results are kept honest</b></summary>
 <br>
+
+```mermaid
+flowchart TB
+    D[("21,672 images<br/>3,096 scans")] -->|"split by scan ID"| TR["🏋️ Train · 70%<br/>15,169 images"]
+    D --> VA["🧪 Validation · 15%<br/>3,248 images"]
+    D --> TE["🔒 Test · 15%<br/>3,255 images<br/>465 original scans"]
+    TR --> U1["Model weights<br/>are learned here"]
+    VA --> U2["Early stopping · Keras Tuner<br/>ensemble selection<br/>all decisions made here"]
+    TE --> U3["Scored once per model<br/>at the very end"]
+    classDef tr fill:#1f6feb22,stroke:#1f6feb
+    classDef va fill:#d2992222,stroke:#d29922
+    classDef te fill:#2ea44f22,stroke:#2ea44f
+    class TR,U1 tr
+    class VA,U2 va
+    class TE,U3 te
+```
 
 - **Leak-free split:** every augmented copy of a scan stays in the same split as its original (details below).
 - **Test set used once per model:** early stopping, hyperparameter search and ensemble selection all use the
@@ -252,6 +378,23 @@ on new patients. Many public notebooks for this dataset make this mistake.
 This project gives every file a **scan ID** (`P_100_HF_.jpg` → `pituitary_tumor/P_100`) and splits the
 **scan IDs**, so all 7 versions of a scan always land in the same split. An assertion in the notebook fails if any
 scan appears in two splits.
+
+```mermaid
+flowchart LR
+    subgraph BAD["❌ Random file split: leaks"]
+        direction TB
+        a1["P_100.jpg"] --> t1["Test"]
+        a2["P_100_HF_.jpg<br/>flipped copy"] --> r1["Train"]
+    end
+    subgraph GOOD["✅ Split by scan ID: this project"]
+        direction TB
+        b0["Scan P_100<br/>original + 6 copies"] --> t2["All 7 go to the<br/>same split"]
+    end
+    classDef bad fill:#f8514922,stroke:#f85149
+    classDef good fill:#2ea44f22,stroke:#2ea44f
+    class a1,a2,t1,r1 bad
+    class b0,t2 good
+```
 
 </details>
 
@@ -431,11 +574,13 @@ brain-tumor-mri-cnn/
 
 ## ⚠️ Limitations
 
+> [!WARNING]
+> This is a student learning project and **not a medical device**. It must not be used to diagnose anyone.
+
 - Results come from **one dataset**. Scans from other hospitals, MRI machines or imaging protocols may score lower.
 - **Glioma and meningioma** are the hardest pair to separate; glioma has the lowest recall (96.3%) in the final model.
 - The test set has 465 original scans, so each scan is worth about 0.2 percentage points of accuracy.
 - Each prediction looks at a single 2D slice, not a full 3D MRI volume.
-- This is a student learning project and is **not a medical device**. It must not be used for diagnosis.
 
 ---
 
