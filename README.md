@@ -71,15 +71,15 @@ Every normal and every pituitary scan in the test set was classified correctly. 
 
 ## 📈 How the model improved (v1 → v3)
 
-Every version is scored on **the same 465 held-out original test scans** (same split, same seed).
+Every version is scored on **the same 465 held-out original test scans** (same split, same seed). Click a version to open its notebook.
 
-| Version | What changed | Accuracy | Balanced acc. | Macro F1 | MCC | Notebook |
-|:--|:--|:--:|:--:|:--:|:--:|:--|
-| **v1** | Hand-designed CNN (4 conv blocks, 1.2M params), 224px | 94.0% | 94.8% | 0.944 | 0.918 | [`brain_tumor_cnn.ipynb`](brain_tumor_cnn.ipynb) |
-| **v2** | CNN architecture + hyperparameters searched with **Keras Tuner** | 92.7% | 92.7% | 0.929 | 0.901 | [`brain_tumor_cnn_v2.ipynb`](brain_tumor_cnn_v2.ipynb) |
-| **v2** | Transfer learning: **EfficientNetB0**, 224px | 94.6% | 95.0% | 0.949 | 0.927 | [`brain_tumor_cnn_v2.ipynb`](brain_tumor_cnn_v2.ipynb) |
-| **v2.1** | Ensemble + test-time augmentation of the v1/v2 models | 94.8% | 95.2% | 0.951 | 0.930 | [`brain_tumor_cnn_v2_1_ensemble.ipynb`](brain_tumor_cnn_v2_1_ensemble.ipynb) |
-| **v3** | **EfficientNetB3 at 300px**, cosine LR schedule, label smoothing | **98.1%** | **98.3%** | **0.982** | **0.974** | [`brain_tumor_cnn_v3.ipynb`](brain_tumor_cnn_v3.ipynb) |
+| Version | What changed | Accuracy | Balanced acc. | Macro F1 | MCC |
+|:--|:--|:--:|:--:|:--:|:--:|
+| [**v1**](brain_tumor_cnn.ipynb) | Hand-designed CNN (4 conv blocks, 1.2M params), 224px | 94.0% | 94.8% | 0.944 | 0.918 |
+| [**v2**](brain_tumor_cnn_v2.ipynb) | CNN architecture + hyperparameters searched with **Keras Tuner** | 92.7% | 92.7% | 0.929 | 0.901 |
+| [**v2**](brain_tumor_cnn_v2.ipynb) | Transfer learning: **EfficientNetB0**, 224px | 94.6% | 95.0% | 0.949 | 0.927 |
+| [**v2.1**](brain_tumor_cnn_v2_1_ensemble.ipynb) | Ensemble + test-time augmentation of the v1/v2 models | 94.8% | 95.2% | 0.951 | 0.930 |
+| [**v3**](brain_tumor_cnn_v3.ipynb) | **EfficientNetB3 at 300px**, cosine LR schedule, label smoothing | **98.1%** | **98.3%** | **0.982** | **0.974** |
 
 The v1 row comes from re-scoring the saved v1 model with the v2 evaluation code (the v1 notebook itself reports
 macro F1 0.943 with its original evaluation).
