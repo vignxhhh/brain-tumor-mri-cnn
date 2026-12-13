@@ -92,6 +92,24 @@ that were never seen in training in any form.
 Every normal and every pituitary scan in the test set was classified correctly. Glioma remains the hardest class
 (96.3% recall), mostly because it can resemble meningioma.
 
+**Confusion matrix** (original test scans; rows are the true class, columns the prediction)
+
+<img src="images/v3_confusion_matrix.png" alt="EfficientNetB3 confusion matrix on 465 original test scans, in counts and row percentages">
+
+Only **9 of 465** scans are misclassified: 5 gliomas called meningioma, and 4 meningiomas spread across the
+other classes. **No tumor scan was predicted as normal**, the costliest kind of mistake.
+
+<details>
+<summary><b>📉 ROC and precision-recall curves</b> (click to expand)</summary>
+<br>
+
+<img src="images/v3_roc_pr_curves.png" alt="One-vs-rest ROC curves and precision-recall curves for each class">
+
+Each curve hugs the top-left (ROC) or top-right (precision-recall) corner, meaning the model separates every class
+from the rest at almost any threshold. The dashed diagonal is what random guessing would give.
+
+</details>
+
 > [!TIP]
 > **New to these metrics?** Accuracy alone can hide problems when classes differ in size (the normal class has
 > about half as many scans as the others). Balanced accuracy, macro F1 and MCC treat every class fairly, and all of
@@ -199,6 +217,11 @@ flowchart TB
 | Optimizer | Adam, AdamW | Adam |
 | Batch size | 16, 32, 64 | 64 |
 
+<img src="images/tuner_top10.png" alt="Validation accuracy of the 10 best Keras Tuner configurations, from 91.8% down to 81.7%">
+
+The ten best configurations ranged from **91.8% down to 81.7%** validation accuracy at 128px, so the choice of
+architecture and hyperparameters made a 10-point difference.
+
 **Finding:** the tuned CNN (92.7%) did not beat the hand-designed v1 (94.0%). To save GPU time the search ran
 on 128×128 images, and the configuration that won at 128px did not transfer to 224px. This shows that the v1
 design was already well suited to the data, and that resolution matters more than layer counts here.
@@ -231,6 +254,12 @@ flowchart LR
   AdamW, a cosine-decaying learning rate and BatchNorm layers frozen.
 - **Label smoothing (0.1)** keeps the model from becoming over-confident, which improves calibration (log loss).
 - Training stopped at the best validation epoch (22) and took about 2.4 hours on a Kaggle T4 GPU.
+
+<img src="images/v3_training_curves.png" alt="EfficientNetB3 training and validation accuracy and loss over 35 epochs">
+
+The dotted line marks the switch from phase 1 to phase 2. Accuracy jumps from about 79% to 94% as soon as the
+backbone is unfrozen, then validation accuracy levels off around 97%. Loss stays above zero by design because of
+label smoothing.
 
 An ensemble of B3 with the earlier models, chosen on the validation set, matched B3 on the original test scans
 (98.06%) and was slightly better on all test images (98.2%). B3 alone is kept as the final model because it is
@@ -561,7 +590,7 @@ v1 or 300×300 for v3).
 
 ```
 brain-tumor-mri-cnn/
-├── brain_tumor_cnn.ipynb                 # v1: data → OpenCV → hand-designed CNN → evaluation → prediction
+├── brain_tumor_cnn.ipynb                 # v1: data → OpenCV → hand-designed CNN → evaluation (with Kaggle outputs)
 ├── brain_tumor_cnn_v2.ipynb              # v2: Keras Tuner search, all metrics, EfficientNetB0 comparison
 ├── brain_tumor_cnn_v2_1_ensemble.ipynb   # v2.1: ensembles + test-time augmentation, chosen on validation
 ├── brain_tumor_cnn_v3.ipynb              # v3 (final): EfficientNetB3 at 300px + ensemble comparison
