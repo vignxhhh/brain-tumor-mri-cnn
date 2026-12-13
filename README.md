@@ -40,7 +40,7 @@ with a leak-free train / validation / test split.
 
 ```mermaid
 flowchart LR
-    A["🖼️ MRI scan"] --> B["🔬 OpenCV<br/>crop · denoise · contrast"] --> C["🧠 CNN<br/>EfficientNetB3"] --> D["📋 Prediction<br/>glioma · meningioma<br/>pituitary · normal"]
+    A["🖼️ MRI scan"] --> B["🔬 OpenCV<br/>crop · denoise · contrast"] --> C["🧠 CNN<br/>EfficientNetB3"] --> D["📋 Prediction<br/>1 of 4 classes"]
     classDef step fill:#1f6feb22,stroke:#1f6feb
     class A,B,C,D step
 ```
@@ -176,11 +176,11 @@ third, gives those more epochs, and repeats. Weak configurations are dropped ear
 promising ones.
 
 ```mermaid
-flowchart LR
-    A["🎲 Many random<br/>CNN configurations"] -->|"train 3 epochs"| B["Keep the<br/>best ⅓"]
-    B -->|"train up to 7 epochs"| C["Keep the<br/>best ⅓"]
-    C -->|"train up to 20 epochs"| D["🏆 Best<br/>configuration"]
-    D --> E["Retrain at full<br/>224px resolution"]
+flowchart TB
+    A["🎲 Many random CNN configurations<br/>each trained for 3 epochs"] -->|"keep the best ⅓"| B["Survivors trained<br/>up to 7 epochs"]
+    B -->|"keep the best ⅓"| C["Survivors trained<br/>up to 20 epochs"]
+    C -->|"highest validation accuracy"| D["🏆 Best configuration"]
+    D --> E["Retrained from scratch<br/>at full 224px resolution"]
     classDef s fill:#d0000022,stroke:#d00000
     class A,B,C,D,E s
 ```
@@ -211,11 +211,11 @@ design was already well suited to the data, and that resolution matters more tha
 
 ```mermaid
 flowchart LR
-    IN["MRI scan<br/>300×300<br/>grayscale"] --> AUG["Augmentation<br/>flip · rotate<br/>zoom · contrast"] --> RGB["Repeat to<br/>3 channels"] --> B3["EfficientNetB3<br/>backbone<br/>ImageNet weights"] --> GAP["Global average<br/>pooling"] --> DO["Dropout 0.4"] --> OUT["Softmax<br/>4 classes"]
+    IN["MRI scan<br/>300×300 gray"] --> AUG["Augment +<br/>3 channels"] --> B3["EfficientNetB3<br/>pretrained"] --> GAP["Pool +<br/>dropout"] --> OUT["Softmax<br/>4 classes"]
     classDef pre fill:#8957e522,stroke:#8957e5
     classDef net fill:#2ea44f22,stroke:#2ea44f
-    class IN,AUG,RGB pre
-    class B3,GAP,DO,OUT net
+    class IN,AUG pre
+    class B3,GAP,OUT net
 ```
 
 ```mermaid
@@ -244,9 +244,10 @@ simpler and does nearly all the work.
 
 ```mermaid
 flowchart TB
-    D[("21,672 images<br/>3,096 scans")] -->|"split by scan ID"| TR["🏋️ Train · 70%<br/>15,169 images"]
-    D --> VA["🧪 Validation · 15%<br/>3,248 images"]
-    D --> TE["🔒 Test · 15%<br/>3,255 images<br/>465 original scans"]
+    D[("21,672 images<br/>3,096 scans")] --> S{"Split by<br/>scan ID"}
+    S --> TR["📚 Train · 70%<br/>15,169 images"]
+    S --> VA["🧪 Validation · 15%<br/>3,248 images"]
+    S --> TE["🔒 Test · 15%<br/>3,255 images<br/>465 original scans"]
     TR --> U1["Model weights<br/>are learned here"]
     VA --> U2["Early stopping · Keras Tuner<br/>ensemble selection<br/>all decisions made here"]
     TE --> U3["Scored once per model<br/>at the very end"]
@@ -383,13 +384,14 @@ scan appears in two splits.
 flowchart LR
     subgraph BAD["❌ Random file split: leaks"]
         direction TB
-        a1["P_100.jpg"] --> t1["Test"]
-        a2["P_100_HF_.jpg<br/>flipped copy"] --> r1["Train"]
+        a1["P_100.jpg<br/>original"] --> t1["Test set"]
+        a2["P_100_HF_.jpg<br/>flipped copy"] --> r1["Train set"]
     end
     subgraph GOOD["✅ Split by scan ID: this project"]
         direction TB
-        b0["Scan P_100<br/>original + 6 copies"] --> t2["All 7 go to the<br/>same split"]
+        b0["Scan P_100<br/>original + 6 copies"] --> t2["All 7 files go<br/>to the same split"]
     end
+    BAD ~~~ GOOD
     classDef bad fill:#f8514922,stroke:#f85149
     classDef good fill:#2ea44f22,stroke:#2ea44f
     class a1,a2,t1,r1 bad
