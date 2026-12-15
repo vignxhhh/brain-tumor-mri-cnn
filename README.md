@@ -2,28 +2,54 @@
 
 # 🧠 Brain Tumor MRI Classification
 
-### OpenCV preprocessing + CNNs, from a hand-built network to a fine-tuned EfficientNetB3
+### OpenCV preprocessing · SMOTE class balancing · a fine-tuned EfficientNetB3 CNN
 
-Classifies brain MRI scans as **glioma**, **meningioma**, **pituitary tumor**, or **normal**,
-with a leak-free train / validation / test split.
+Classifies brain MRI scans as **glioma**, **meningioma**, **pituitary tumor** or **normal**,
+with a leak-free, stratified 80 / 10 / 10 train / validation / test split. Pure Python, no notebooks.
 
-[![Test accuracy](https://img.shields.io/badge/test%20accuracy-98.1%25-2ea44f?style=for-the-badge)](#-results)
-[![Macro F1](https://img.shields.io/badge/macro%20F1-0.982-2ea44f?style=for-the-badge)](#-results)
-[![MCC](https://img.shields.io/badge/MCC-0.974-2ea44f?style=for-the-badge)](#-results)
+[![Test accuracy](https://img.shields.io/badge/test%20accuracy-98.4%25-2ea44f?style=for-the-badge)](#-results)
+[![Macro F1](https://img.shields.io/badge/macro%20F1-0.986-2ea44f?style=for-the-badge)](#-results)
+[![MCC](https://img.shields.io/badge/MCC-0.978-2ea44f?style=for-the-badge)](#-results)
+[![Fit](https://img.shields.io/badge/fit-good%20fit-2ea44f?style=for-the-badge)](#-over--or-underfitting)
 [![Images](https://img.shields.io/badge/images-21%2C672-blue?style=for-the-badge)](#-dataset)
 
 [![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![TensorFlow](https://img.shields.io/badge/TensorFlow-Keras-FF6F00?logo=tensorflow&logoColor=white)](https://www.tensorflow.org/)
 [![OpenCV](https://img.shields.io/badge/OpenCV-4.x-5C3EE8?logo=opencv&logoColor=white)](https://opencv.org/)
-[![Keras Tuner](https://img.shields.io/badge/Keras%20Tuner-Hyperband-D00000?logo=keras&logoColor=white)](https://keras.io/keras_tuner/)
+[![imbalanced-learn](https://img.shields.io/badge/imbalanced--learn-SMOTE-8957e5)](https://imbalanced-learn.org/)
 [![scikit-learn](https://img.shields.io/badge/scikit--learn-F7931E?logo=scikitlearn&logoColor=white)](https://scikit-learn.org/)
 [![Kaggle](https://img.shields.io/badge/Trained%20on-Kaggle%20GPU-20BEFF?logo=kaggle&logoColor=white)](https://www.kaggle.com/)
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/vignxhhh/brain-tumor-mri-cnn/blob/main/brain_tumor_cnn_v3.ipynb)
-
-[Results](#-results) · [Versions](#-how-the-model-improved-v1--v3) · [How it works](#%EF%B8%8F-how-it-works) · [OpenCV preprocessing](#-opencv-preprocessing) · [Dataset](#-dataset) · [Run it](#-run-it-yourself) · [Limitations](#%EF%B8%8F-limitations)
+[Overview](#-overview) · [Results](#-results) · [SMOTE](#%EF%B8%8F-handling-class-imbalance-with-smote) · [Pipeline](#%EF%B8%8F-how-it-works) · [Run it](#-run-it-yourself) · [Versions](#-how-the-model-improved-v1--v4) · [Conclusion](#-conclusion)
 
 </div>
+
+---
+
+## 📝 Overview
+
+Brain tumors are diagnosed largely from MRI, and telling the main tumor types apart takes trained radiologists.
+This project builds a deep learning classifier that looks at a single brain MRI slice and assigns it to one of
+four classes: **glioma**, **meningioma**, **pituitary tumor** or **normal** (no tumor).
+
+The work follows the complete machine learning workflow on a public Kaggle dataset of **21,672 MRI images**
+(3,096 original scans, each with 6 augmented copies):
+
+1. **Data split:** a stratified **80 / 10 / 10** split into training, validation and test sets, done by original
+   scan, so no copy of a test scan can leak into training.
+2. **OpenCV preprocessing:** denoising, automatic cropping to the head, CLAHE contrast enhancement and resizing.
+3. **Class balancing with SMOTE:** the *normal* class has half as many scans as each tumor class, so SMOTE creates
+   synthetic training scans until all four classes are equal. It is applied **after** the split and **only** to
+   the training set.
+4. **CNN training:** EfficientNetB3, a convolutional neural network pretrained on ImageNet, fine-tuned on the
+   balanced training set, with the validation set used to monitor training and pick the best epoch.
+5. **Evaluation:** every standard classification metric on the training, validation and test sets, plus a check
+   for over- or underfitting.
+
+The final model classifies **98.4% of the held-out test scans correctly (305 of 310)**, with perfect precision
+and recall on the normal class, and passes the over/underfitting check as a **good fit**.
+
+The whole pipeline is plain Python (`src/*.py`, each file with a `main()` function).
 
 ---
 
@@ -32,382 +58,269 @@ with a leak-free train / validation / test split.
 <table>
 <tr>
 <td width="25%" valign="top"><b>🎯 Task</b><br><br>Look at one brain MRI slice and say which of 4 classes it is: <b>glioma</b>, <b>meningioma</b>, <b>pituitary tumor</b> or <b>normal</b>.</td>
-<td width="25%" valign="top"><b>🗂 Data</b><br><br><b>21,672</b> MRI images from <b>3,096</b> original scans (each scan plus 6 augmented copies), from a public Kaggle dataset.</td>
-<td width="25%" valign="top"><b>🛠 Approach</b><br><br><b>OpenCV</b> cleans and crops every scan, then <b>CNNs</b> learn to classify them: a hand-built CNN, a Keras Tuner search, then a fine-tuned <b>EfficientNetB3</b>.</td>
-<td width="25%" valign="top"><b>🏁 Result</b><br><br><b>98.1%</b> accuracy (456 of 465) on held-out scans the model never saw, up from <b>94.0%</b> in v1.</td>
+<td width="25%" valign="top"><b>🗂 Data</b><br><br><b>21,672</b> MRI images from <b>3,096</b> scans, split <b>80 / 10 / 10</b> by scan, stratified by class.</td>
+<td width="25%" valign="top"><b>🛠 Approach</b><br><br><b>OpenCV</b> cleans and crops each scan, <b>SMOTE</b> balances the training classes, and a fine-tuned <b>EfficientNetB3</b> CNN classifies.</td>
+<td width="25%" valign="top"><b>🏁 Result</b><br><br><b>98.4%</b> accuracy (305 of 310) on held-out test scans; <b>100%</b> precision and recall on normal scans; <b>good fit</b>.</td>
 </tr>
 </table>
 
 ```mermaid
-flowchart LR
-    A["🖼️ MRI scan"] --> B["🔬 OpenCV<br/>crop · denoise · contrast"] --> C["🧠 CNN<br/>EfficientNetB3"] --> D["📋 Prediction<br/>1 of 4 classes"]
-    classDef step fill:#1f6feb22,stroke:#1f6feb
-    class A,B,C,D step
+flowchart TB
+    D[("Original dataset<br/>21,672 images · 3,096 scans")] --> S["Stratified split by scan"]
+    S --> TR["📚 Training · 80%<br/>17,332 images"]
+    S --> VA["🧪 Validation · 10%<br/>2,170 images"]
+    S --> TE["🔒 Testing · 10%<br/>2,170 images"]
+    TR --> SM["⚖️ Apply SMOTE<br/>→ 20,440 images"]
+    SM --> MT["🧠 Model training<br/>EfficientNetB3"]
+    VA -. "no SMOTE" .-> VT["Validation and<br/>final testing"]
+    TE -. "no SMOTE" .-> VT
+    MT --> PE["📊 Performance evaluation<br/>all metrics + fit check"]
+    VT --> PE
+    classDef tr fill:#1f6feb22,stroke:#1f6feb
+    classDef va fill:#d2992222,stroke:#d29922
+    classDef te fill:#2ea44f22,stroke:#2ea44f
+    classDef sm fill:#8957e522,stroke:#8957e5
+    class TR,MT tr
+    class VA va
+    class TE,VT te
+    class SM sm
 ```
 
 > [!IMPORTANT]
-> All reported scores come from **scans the model never saw during training, not even as a flipped or rotated
-> copy**. Many public notebooks for this dataset split the files randomly, which leaks copies of test images into
-> training and inflates accuracy. See [how the results are kept honest](#-how-the-model-improved-v1--v3).
+> **SMOTE is never applied before the split.** It only touches the training set; validation and test stay real,
+> untouched scans. And because every scan's 6 augmented copies stay in the same split as the original, no version
+> of a test scan is ever seen during training.
 
 ---
 
 ## 📊 Results
 
-**Final model: EfficientNetB3 fine-tuned at 300×300. 98.1% accuracy (456 of 465) on held-out original scans**
-that were never seen in training in any form.
+**Final model: EfficientNetB3 + SMOTE, fine-tuned at 300×300. 98.4% accuracy (305 of 310) on held-out original
+test scans.**
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/results_by_version_dark.png">
-  <img src="images/results_by_version_light.png" alt="Accuracy on 465 held-out test scans: v1 94.0%, tuned CNN 92.7%, EfficientNetB0 94.6%, v2.1 ensemble 94.8%, EfficientNetB3 98.1%">
-</picture>
+<img src="images/v4/train_val_test_comparison.png" alt="Accuracy, balanced accuracy, macro F1 and MCC on training, validation and test original scans">
 
-### All classification metrics: final model
+### All classification metrics
 
-| Metric | Original test scans (465) | All test images (3,255) |
-|:--|:--:|:--:|
-| **Accuracy** | **98.06%** | 98.03% |
-| Error rate | 1.94% | 1.97% |
-| Balanced accuracy | 98.34% | 98.23% |
-| Precision (macro) | 0.981 | — |
-| Recall / sensitivity (macro) | 0.983 | — |
-| Specificity (macro) | 0.993 | — |
-| F1 score (macro) | 0.982 | 0.982 |
-| Cohen's kappa | 0.974 | — |
-| Matthews correlation coefficient (MCC) | 0.974 | 0.973 |
-| ROC-AUC (macro, one-vs-rest) | 0.998 | — |
-| PR-AUC (macro) | 0.995 | — |
-| Log loss | 0.128 | — |
-| Top-2 accuracy | 99.6% | — |
+Original scans (the augmented copies of a scan are not independent images, so originals are the headline numbers).
 
-**Per class** (original test scans)
+| Metric | Training (2,476) | Validation (310) | **Test (310)** |
+|:--|:--:|:--:|:--:|
+| **Accuracy** | 99.96% | 98.71% | **98.39%** |
+| Error rate | 0.04% | 1.29% | 1.61% |
+| Balanced accuracy | 99.97% | 98.89% | **98.64%** |
+| Precision (macro / weighted) | 0.9997 / 0.9996 | 0.986 / 0.987 | 0.986 / 0.984 |
+| Recall / sensitivity (macro / weighted) | 0.9997 / 0.9996 | 0.989 / 0.987 | 0.986 / 0.984 |
+| Specificity (macro) | 0.9999 | 0.996 | 0.994 |
+| F1 score (macro / weighted) | 0.9997 / 0.9996 | 0.987 / 0.987 | **0.986** / 0.984 |
+| Cohen's kappa | 0.9994 | 0.982 | 0.978 |
+| Matthews correlation coefficient (MCC) | 0.9994 | 0.983 | **0.978** |
+| ROC-AUC (macro / weighted, one-vs-rest) | 1.000 / 1.000 | 0.998 / 0.998 | 0.999 / 0.999 |
+| PR-AUC (macro) | 1.000 | 0.996 | 0.997 |
+| Log loss | 0.085 | 0.119 | 0.123 |
+| Top-2 accuracy | 100% | 99.0% | 100% |
+
+<details>
+<summary><b>Same metrics on all images</b> (originals + augmented copies)</summary>
+<br>
+
+| Metric | Training (17,332) | Validation (2,170) | Test (2,170) |
+|:--|:--:|:--:|:--:|
+| Accuracy | 99.95% | 98.29% | 98.94% |
+| Balanced accuracy | 99.96% | 98.16% | 98.94% |
+| F1 (macro) | 0.9996 | 0.983 | 0.990 |
+| Cohen's kappa | 0.9993 | 0.977 | 0.986 |
+| MCC | 0.9993 | 0.977 | 0.986 |
+| ROC-AUC (macro) | 1.000 | 0.998 | 0.998 |
+| PR-AUC (macro) | 1.000 | 0.995 | 0.996 |
+| Log loss | 0.085 | 0.127 | 0.114 |
+
+Training scores use the real training images only; SMOTE's synthetic images are left out of every evaluation.
+
+</details>
+
+### Per class (test set, original scans)
 
 | Class | Precision | Recall (sensitivity) | Specificity | F1 | ROC-AUC | PR-AUC | Scans |
 |:--|:--:|:--:|:--:|:--:|:--:|:--:|--:|
-| 🔴 Glioma | 0.992 | 0.963 | 0.997 | 0.977 | 0.998 | 0.997 | 135 |
-| 🟠 Meningioma | 0.964 | 0.971 | 0.985 | 0.967 | 0.996 | 0.993 | 137 |
-| 🟢 Normal | 0.985 | **1.000** | 0.998 | 0.993 | 0.999 | 0.988 | 66 |
-| 🔵 Pituitary | 0.985 | **1.000** | 0.994 | 0.992 | 1.000 | 1.000 | 127 |
+| 🔴 Glioma | 0.978 | 0.989 | 0.991 | 0.983 | 1.000 | 0.999 | 90 |
+| 🟠 Meningioma | 0.989 | 0.957 | 0.995 | 0.972 | 0.999 | 0.998 | 92 |
+| 🟢 Normal | **1.000** | **1.000** | **1.000** | **1.000** | 1.000 | 1.000 | 44 |
+| 🔵 Pituitary | 0.977 | **1.000** | 0.991 | 0.988 | 0.998 | 0.992 | 84 |
 
-Every normal and every pituitary scan in the test set was classified correctly. Glioma remains the hardest class
-(96.3% recall), mostly because it can resemble meningioma.
+**Confusion matrix** (test set, original scans; rows are the true class, columns the prediction)
 
-**Confusion matrix** (original test scans; rows are the true class, columns the prediction)
+<img src="images/v4/test_original_confusion_matrix.png" alt="Test-set confusion matrix in counts and row percentages">
 
-<img src="images/v3_confusion_matrix.png" alt="EfficientNetB3 confusion matrix on 465 original test scans, in counts and row percentages">
-
-Only **9 of 465** scans are misclassified: 5 gliomas called meningioma, and 4 meningiomas spread across the
-other classes. **No tumor scan was predicted as normal**, the costliest kind of mistake.
+Only **5 of 310** test scans are misclassified, all of them between tumor types: 1 glioma called meningioma,
+2 meningiomas called glioma and 2 meningiomas called pituitary. **No tumor was predicted as normal and no normal
+scan as a tumor.** The normal class, the one SMOTE balanced, is classified perfectly.
 
 <details>
-<summary><b>📉 ROC and precision-recall curves</b> (click to expand)</summary>
+<summary><b>📉 ROC and precision-recall curves</b> (test set)</summary>
 <br>
 
-<img src="images/v3_roc_pr_curves.png" alt="One-vs-rest ROC curves and precision-recall curves for each class">
+<img src="images/v4/test_original_roc_pr_curves.png" alt="One-vs-rest ROC curves and precision-recall curves for each class">
 
-Each curve hugs the top-left (ROC) or top-right (precision-recall) corner, meaning the model separates every class
-from the rest at almost any threshold. The dashed diagonal is what random guessing would give.
+Every curve hugs the top-left (ROC) or top-right (precision-recall) corner: the model separates each class from
+the rest at almost any threshold. The dashed diagonal is random guessing.
 
 </details>
 
-> [!TIP]
-> **New to these metrics?** Accuracy alone can hide problems when classes differ in size (the normal class has
-> about half as many scans as the others). Balanced accuracy, macro F1 and MCC treat every class fairly, and all of
-> them are above 0.97 here. Open the guide below for a plain-language explanation of each one.
-
 <details>
-<summary><b>📖 What each metric means</b> (click to expand)</summary>
+<summary><b>🧪 Validation-set confusion matrix</b></summary>
 <br>
 
-Think of one class at a time, for example *glioma*. Every test scan is then a **true positive** (glioma, predicted
+<img src="images/v4/val_original_confusion_matrix.png" alt="Validation-set confusion matrix">
+
+</details>
+
+<details>
+<summary><b>📖 What each metric means</b></summary>
+<br>
+
+Think of one class at a time, for example *glioma*. Every scan is then a **true positive** (glioma, predicted
 glioma), **false negative** (glioma, missed), **false positive** (not glioma, but predicted glioma) or **true
 negative** (not glioma, correctly ruled out).
 
-| Metric | Plain-language meaning | Here |
+| Metric | Plain-language meaning | Test |
 |:--|:--|:--:|
-| **Accuracy** | Share of all scans classified correctly | 98.1% |
-| **Precision** | When the model says "glioma", how often is it right? | 0.981 |
-| **Recall (sensitivity)** | Of all real gliomas, how many did it find? The key number for not missing tumors | 0.983 |
-| **Specificity** | Of all scans that are *not* glioma, how many did it correctly rule out? | 0.993 |
-| **F1 score** | One number balancing precision and recall | 0.982 |
-| **Balanced accuracy** | Average recall over the 4 classes; not inflated by the bigger classes | 98.3% |
-| **Cohen's kappa** | Agreement with the true labels beyond lucky guessing (1 = perfect, 0 = chance) | 0.974 |
-| **MCC** | Correlation between predictions and truth, using the whole confusion matrix (1 = perfect) | 0.974 |
-| **ROC-AUC** | Chance the model ranks a random positive above a random negative, across all thresholds | 0.998 |
-| **PR-AUC** | Precision-recall trade-off across thresholds; more telling than ROC-AUC for smaller classes | 0.995 |
-| **Log loss** | How well the predicted *probabilities* match reality; lower is better | 0.128 |
-| **Top-2 accuracy** | True class is among the model's two most likely guesses | 99.6% |
+| **Accuracy** | Share of all scans classified correctly | 98.4% |
+| **Precision** | When the model says "glioma", how often is it right? | 0.986 |
+| **Recall (sensitivity)** | Of all real gliomas, how many did it find? The key number for not missing tumors | 0.986 |
+| **Specificity** | Of all scans that are *not* glioma, how many did it correctly rule out? | 0.994 |
+| **F1 score** | One number balancing precision and recall | 0.986 |
+| **Balanced accuracy** | Average recall over the 4 classes; not inflated by the bigger classes | 98.6% |
+| **Cohen's kappa** | Agreement with the true labels beyond lucky guessing (1 = perfect, 0 = chance) | 0.978 |
+| **MCC** | Correlation between predictions and truth, using the whole confusion matrix (1 = perfect) | 0.978 |
+| **ROC-AUC** | Chance the model ranks a random positive above a random negative, across all thresholds | 0.999 |
+| **PR-AUC** | Precision-recall trade-off across thresholds; more telling than ROC-AUC for smaller classes | 0.997 |
+| **Log loss** | How well the predicted *probabilities* match reality; lower is better | 0.123 |
+| **Top-2 accuracy** | True class is among the model's two most likely guesses | 100% |
 
 "Macro" means the metric is computed for each class and then averaged, so every class counts equally.
+"Weighted" averages by class size.
 
 </details>
+
+### 🎯 Over- or underfitting?
+
+| Rule | Comparison (accuracy, original scans) | Verdict |
+|:--|:--|:--:|
+| **Test vs validation** | test 98.39% vs validation 98.71%: difference −0.32 points, within ±1 | ✅ **Good fit** |
+| Training vs validation | training 99.96% vs validation 98.71%: gap of 1.25 points | ✅ Small gap |
+
+The project applies this rule: **test < validation → overfitted**, **test > validation → underfitted**, and a
+difference within ±1 percentage point → **good fit**. On all images the result is the same (validation 98.29%,
+test 98.94%, difference +0.65 points). The classic training-versus-validation gap is also small, so the model
+generalizes to new scans instead of memorizing the training set.
 
 ---
 
-## 📈 How the model improved (v1 → v3)
+## ⚖️ Handling class imbalance with SMOTE
 
-Every version is scored on **the same 465 held-out original test scans** (same split, same seed). Click a version to open its notebook.
+The *normal* class has about half as many scans as each tumor class. Left alone, a CNN sees twice as many tumor
+images per epoch and leans toward predicting tumors. **SMOTE** (Synthetic Minority Over-sampling Technique) fixes
+this by creating new synthetic training scans for the smaller classes:
 
 ```mermaid
 flowchart LR
-    V1["<b>v1</b><br/>Hand-designed CNN<br/>224px<br/><b>94.0%</b>"]
-    V2A["<b>v2</b><br/>Keras Tuner search<br/>30 CNN configurations<br/><b>92.7%</b>"]
-    V2B["<b>v2</b><br/>EfficientNetB0<br/>transfer learning, 224px<br/><b>94.6%</b>"]
-    V21["<b>v2.1</b><br/>Ensemble + TTA<br/>of v1 and v2 models<br/><b>94.8%</b>"]
-    V3["<b>v3 ✅</b><br/>EfficientNetB3<br/>300px, stronger fine-tuning<br/><b>98.1%</b>"]
-    V1 --> V2A
-    V1 --> V2B
-    V2A --> V21
-    V2B --> V21
-    V21 --> V3
-
-    classDef base fill:#6e768122,stroke:#6e7681
-    classDef miss fill:#d2992222,stroke:#d29922
-    classDef ok fill:#1f6feb22,stroke:#1f6feb
-    classDef win fill:#2ea44f33,stroke:#2ea44f,stroke-width:2px
-    class V1 base
-    class V2A miss
-    class V2B,V21 ok
-    class V3 win
-```
-
-| Version | What changed | Accuracy | Balanced acc. | Macro F1 | MCC |
-|:--|:--|:--:|:--:|:--:|:--:|
-| [**v1**](brain_tumor_cnn.ipynb) | Hand-designed CNN (4 conv blocks, 1.2M params), 224px | 94.0% | 94.8% | 0.944 | 0.918 |
-| [**v2**](brain_tumor_cnn_v2.ipynb) | CNN architecture + hyperparameters searched with **Keras Tuner** | 92.7% | 92.7% | 0.929 | 0.901 |
-| [**v2**](brain_tumor_cnn_v2.ipynb) | Transfer learning: **EfficientNetB0**, 224px | 94.6% | 95.0% | 0.949 | 0.927 |
-| [**v2.1**](brain_tumor_cnn_v2_1_ensemble.ipynb) | Ensemble + test-time augmentation of the v1/v2 models | 94.8% | 95.2% | 0.951 | 0.930 |
-| [**v3**](brain_tumor_cnn_v3.ipynb) | **EfficientNetB3 at 300px**, cosine LR schedule, label smoothing | **98.1%** | **98.3%** | **0.982** | **0.974** |
-
-The v1 row comes from re-scoring the saved v1 model with the v2 evaluation code (the v1 notebook itself reports
-macro F1 0.943 with its original evaluation).
-
-<details>
-<summary><b>🔧 Hyperparameter optimization with Keras Tuner (v2)</b></summary>
-<br>
-
-Keras Tuner's **Hyperband** algorithm trained **30 CNN configurations** (about 2 hours on a T4 GPU), keeping the
-best by validation accuracy. The test set was never used during the search.
-
-**How Hyperband saves time:** it starts many random configurations with a small training budget, keeps the best
-third, gives those more epochs, and repeats. Weak configurations are dropped early, so the GPU time goes to the
-promising ones.
-
-```mermaid
-flowchart TB
-    A["🎲 Many random CNN configurations<br/>each trained for 3 epochs"] -->|"keep the best ⅓"| B["Survivors trained<br/>up to 7 epochs"]
-    B -->|"keep the best ⅓"| C["Survivors trained<br/>up to 20 epochs"]
-    C -->|"highest validation accuracy"| D["🏆 Best configuration"]
-    D --> E["Retrained from scratch<br/>at full 224px resolution"]
-    classDef s fill:#d0000022,stroke:#d00000
+    A["Real minority scan x"] --> B["Find its 5 nearest<br/>neighbours of the same class"] --> C["Pick a neighbour n<br/>and a random t in 0–1"] --> D["x_new = x + t·(n − x)"] --> E["Add x_new to the<br/>training set"]
+    classDef s fill:#8957e522,stroke:#8957e5
     class A,B,C,D,E s
 ```
 
-| Hyperparameter | Searched | Best found |
-|:--|:--|:--:|
-| Convolution blocks | 3, 4, 5 | 5 |
-| Filters in the first block (doubling per block) | 16, 32, 48 | 32 |
-| Kernel size | 3×3, 5×5 | 3×3 |
-| Conv layers per block | 1, 2 | 2 |
-| Dropout after each block | 0.0 – 0.3 | 0.2 |
-| Dense units | 128, 256, 512 | 128 |
-| Dropout before the output | 0.2 – 0.5 | 0.2 |
-| L2 weight decay | 0, 1e-5, 1e-4 | 1e-5 |
-| Learning rate | 1e-4 – 3e-3 (log) | 1.6e-4 |
-| Optimizer | Adam, AdamW | Adam |
-| Batch size | 16, 32, 64 | 64 |
+| Class | Training images before | After SMOTE | Synthetic added |
+|:--|--:|--:|--:|
+| Glioma | 5,047 | 5,110 | 63 |
+| Meningioma | 5,110 | 5,110 | 0 |
+| **Normal** | **2,450** | **5,110** | **2,660** |
+| Pituitary | 4,725 | 5,110 | 385 |
+| **Total** | **17,332** | **20,440** | **3,108** |
 
-<img src="images/tuner_top10.png" alt="Validation accuracy of the 10 best Keras Tuner configurations, from 91.8% down to 81.7%">
+<img src="images/v4/smote_class_balance.png" alt="Training images per class before and after SMOTE">
 
-The ten best configurations ranged from **91.8% down to 81.7%** validation accuracy at 128px, so the choice of
-architecture and hyperparameters made a 10-point difference.
+<details>
+<summary><b>What synthetic scans look like</b></summary>
+<br>
 
-**Finding:** the tuned CNN (92.7%) did not beat the hand-designed v1 (94.0%). To save GPU time the search ran
-on 128×128 images, and the configuration that won at 128px did not transfer to 224px. This shows that the v1
-design was already well suited to the data, and that resolution matters more than layer counts here.
+<img src="images/v4/smote_synthetic_examples.png" alt="Six synthetic normal scans created by SMOTE">
+
+Each one is a pixel-wise blend of two similar real normal scans.
 
 </details>
 
-<details>
-<summary><b>🏆 What made v3 work</b></summary>
-<br>
+Because SMOTE already balances the training set, **no class weights** are used in the loss (using both would
+over-correct toward the minority class).
+
+> [!TIP]
+> Full notes on class imbalance, how SMOTE works, the rules for applying it, and how a CNN handles imbalanced
+> classes: [**docs/class_imbalance_and_smote.md**](docs/class_imbalance_and_smote.md).
+
+---
+
+## ⚙️ How it works
+
+The pipeline is a set of Python modules in [`src/`](src). Each file has a `main()` and can run on its own;
+[`src/main.py`](src/main.py) runs them in order.
 
 ```mermaid
 flowchart LR
-    IN["MRI scan<br/>300×300 gray"] --> AUG["Augment +<br/>3 channels"] --> B3["EfficientNetB3<br/>pretrained"] --> GAP["Pool +<br/>dropout"] --> OUT["Softmax<br/>4 classes"]
+    A["<b>data_split.py</b><br/>stratified 80/10/10<br/>by scan"] --> B["<b>preprocessing.py</b><br/>OpenCV pipeline<br/>→ arrays"] --> C["<b>smote_balance.py</b><br/>SMOTE on<br/>training only"] --> D["<b>train.py</b><br/>EfficientNetB3<br/>fine-tuning"] --> E["<b>evaluate.py</b><br/>all metrics<br/>+ fit check"]
+    classDef m fill:#1f6feb22,stroke:#1f6feb
+    class A,B,C,D,E m
+```
+
+| File | Role |
+|:--|:--|
+| [`config.py`](src/config.py) | All settings in one place (split fractions, image size, epochs, …); any of them can be overridden with an environment variable |
+| [`data_split.py`](src/data_split.py) | Groups each scan with its 6 augmented copies, then makes a stratified 80 / 10 / 10 split by scan and checks that no scan is in two splits |
+| [`preprocessing.py`](src/preprocessing.py) | OpenCV pipeline for every image, then one NumPy array per split |
+| [`smote_balance.py`](src/smote_balance.py) | SMOTE (imbalanced-learn) on the training array only |
+| [`model.py`](src/model.py) | EfficientNetB3 CNN with a new 4-class head, plus the tf.data input pipeline |
+| [`train.py`](src/train.py) | Two-phase training on the balanced training set, early stopping on validation accuracy |
+| [`metrics.py`](src/metrics.py) | Every classification metric for one set of predictions |
+| [`evaluate.py`](src/evaluate.py) | Scores training, validation and test sets, saves figures and tables, runs the fit check |
+| [`main.py`](src/main.py) | Runs the steps in order |
+| [`kaggle_run.py`](kaggle_run.py) | Runs the pipeline on a Kaggle GPU as a Python script |
+
+### The CNN and how it is trained
+
+```mermaid
+flowchart LR
+    IN["MRI scan<br/>300×300 gray"] --> AUG["Random flip, rotation,<br/>zoom, contrast"] --> B3["EfficientNetB3<br/>pretrained on ImageNet"] --> GAP["Global average pooling<br/>+ dropout 0.4"] --> OUT["Softmax<br/>4 classes"]
     classDef pre fill:#8957e522,stroke:#8957e5
     classDef net fill:#2ea44f22,stroke:#2ea44f
     class IN,AUG pre
     class B3,GAP,OUT net
 ```
 
-```mermaid
-flowchart LR
-    P1["<b>Phase 1</b><br/>Backbone frozen<br/>train only the new head<br/>Adam, lr 1e-3, 5 epochs"] --> P2["<b>Phase 2</b><br/>Unfreeze the backbone<br/>BatchNorm stays frozen<br/>AdamW, cosine decay from 1e-4<br/>label smoothing 0.1"] --> P3["<b>Early stopping</b><br/>on validation accuracy<br/>best epoch restored"]
-    classDef p fill:#1f6feb22,stroke:#1f6feb
-    class P1,P2,P3 p
-```
+- **Phase 1:** backbone frozen, train only the new head (Adam, learning rate 1e-3, 5 epochs).
+- **Phase 2:** unfreeze the backbone (BatchNorm layers stay frozen) and fine-tune everything with AdamW, a
+  cosine-decaying learning rate from 1e-4 and label smoothing 0.1.
+- **Early stopping** on validation accuracy (patience 8) keeps the best epoch: epoch 24 of 32, at 98.3% validation
+  accuracy on all images. Training took 170 minutes on a Kaggle T4 GPU.
 
-- **Bigger pretrained network:** EfficientNetB3 (10.8M parameters) instead of B0, starting from ImageNet weights.
-- **Higher resolution:** 300×300, B3's native size, keeps more fine tumor texture than 224×224.
-- **Two-phase fine-tuning:** train a new head with the backbone frozen, then fine-tune the whole network with
-  AdamW, a cosine-decaying learning rate and BatchNorm layers frozen.
-- **Label smoothing (0.1)** keeps the model from becoming over-confident, which improves calibration (log loss).
-- Training stopped at the best validation epoch (22) and took about 2.4 hours on a Kaggle T4 GPU.
+<img src="images/v4/training_curves.png" alt="Training and validation accuracy and loss over 32 epochs">
 
-<img src="images/v3_training_curves.png" alt="EfficientNetB3 training and validation accuracy and loss over 35 epochs">
-
-The dotted line marks the switch from phase 1 to phase 2. Accuracy jumps from about 79% to 94% as soon as the
-backbone is unfrozen, then validation accuracy levels off around 97%. Loss stays above zero by design because of
+The dotted line marks the switch from phase 1 to phase 2: accuracy jumps from about 80% to 95% as soon as the
+backbone is unfrozen, then validation accuracy climbs to about 98%. Loss stays above zero by design because of
 label smoothing.
 
-An ensemble of B3 with the earlier models, chosen on the validation set, matched B3 on the original test scans
-(98.06%) and was slightly better on all test images (98.2%). B3 alone is kept as the final model because it is
-simpler and does nearly all the work.
-
-</details>
-
 <details>
-<summary><b>🛡️ How the results are kept honest</b></summary>
-<br>
-
-```mermaid
-flowchart TB
-    D[("21,672 images<br/>3,096 scans")] --> S{"Split by<br/>scan ID"}
-    S --> TR["📚 Train · 70%<br/>15,169 images"]
-    S --> VA["🧪 Validation · 15%<br/>3,248 images"]
-    S --> TE["🔒 Test · 15%<br/>3,255 images<br/>465 original scans"]
-    TR --> U1["Model weights<br/>are learned here"]
-    VA --> U2["Early stopping · Keras Tuner<br/>ensemble selection<br/>all decisions made here"]
-    TE --> U3["Scored once per model<br/>at the very end"]
-    classDef tr fill:#1f6feb22,stroke:#1f6feb
-    classDef va fill:#d2992222,stroke:#d29922
-    classDef te fill:#2ea44f22,stroke:#2ea44f
-    class TR,U1 tr
-    class VA,U2 va
-    class TE,U3 te
-```
-
-- **Leak-free split:** every augmented copy of a scan stays in the same split as its original (details below).
-- **Test set used once per model:** early stopping, hyperparameter search and ensemble selection all use the
-  **validation set**. Choosing anything by test score would inflate the result.
-- **Same test set for every version**, so the v1 → v3 improvement is a fair comparison.
-- **Original scans only** is the headline number, since augmented copies of a test scan are not independent images.
-
-</details>
-
-<details>
-<summary><b>v1 baseline results (hand-designed CNN)</b></summary>
-<br>
-
-| Evaluated on | Images | Accuracy | Macro F1 |
-|:--|--:|:--:|:--:|
-| **Original scans only** (never seen in training in any form) | 465 | **94.0%** | **0.943** |
-| All test images (originals + their augmented copies) | 3,255 | 92.7% | 0.930 |
-
-<table>
-<tr>
-<td width="50%" valign="top">
-
-**Per-class performance** (all test images)
-
-| Class | Precision | Recall | F1 |
-|:--|:--:|:--:|:--:|
-| 🔴 Glioma | 0.940 | 0.887 | 0.912 |
-| 🟠 Meningioma | 0.896 | 0.915 | 0.905 |
-| 🟢 Normal | 0.926 | **0.970** | 0.947 |
-| 🔵 Pituitary | **0.949** | 0.961 | **0.955** |
-
-**Takeaways**
-- Normal scans are recognised most reliably (97% recall).
-- Most mistakes are **glioma ↔ meningioma**, two tumor types that can look alike on MRI.
-- The costliest error is glioma predicted as normal: **23 of 945** glioma test images (2.4%).
-
-</td>
-<td width="50%" valign="top">
-
-<img src="images/confusion_matrix.png" alt="Confusion matrix on the test set">
-
-</td>
-</tr>
-</table>
-
-<details>
-<summary><b>📈 Training curves</b> (click to expand)</summary>
-<br>
-
-<img src="images/training_curves.png" alt="Training and validation accuracy and loss">
-
-Training ran for **34 epochs** on a Kaggle T4 GPU before early stopping restored the best weights. Validation
-accuracy settles around 93%, close to training accuracy, so the model is not badly overfitting. The early
-spikes in validation loss are typical of BatchNorm networks in their first epochs.
-
-</details>
-
-<details>
-<summary><b>🔍 Example predictions</b> (click to expand)</summary>
-<br>
-
-<img src="images/sample_predictions.png" alt="Example test predictions; green is correct, red is wrong">
-
-Green titles are correct predictions; red titles are wrong. Each title shows the model's confidence.
-
-</details>
-
-</details>
-
----
-
-## ⚙️ How it works
-
-```mermaid
-flowchart TB
-    subgraph S1["① Data"]
-        direction LR
-        A[("21,672 MRI images<br/>4 classes")] --> B["Group the 6 augmented<br/>copies with each original"] --> C{"Split by scan ID<br/>70 / 15 / 15"}
-    end
-    subgraph S2["② OpenCV preprocessing"]
-        direction LR
-        D["Grayscale +<br/>denoise"] --> E["Find head contour<br/>+ crop"] --> F["CLAHE contrast<br/>+ resize 224 or 300px"]
-    end
-    subgraph S3["③ CNNs"]
-        direction LR
-        G["v1 CNN → Keras Tuner<br/>→ EfficientNetB3"] --> H["Train<br/>early stopping · LR schedule"] --> I["Evaluate<br/>98.1% on held-out scans"]
-    end
-    S1 --> S2 --> S3
-
-    classDef data fill:#1f6feb22,stroke:#1f6feb
-    classDef cv fill:#8957e522,stroke:#8957e5
-    classDef cnn fill:#2ea44f22,stroke:#2ea44f
-    class A,B,C data
-    class D,E,F cv
-    class G,H,I cnn
-```
-
-| Stage | Details |
-|:--|:--|
-| **Split** | 70% train / 15% validation / 15% test, stratified by class and grouped by **original scan**: 15,169 / 3,248 / 3,255 images |
-| **Preprocessing** | OpenCV pipeline (below) → grayscale, 224 × 224 (v1, v2) or 300 × 300 (v3), pixels scaled to [0, 1] |
-| **Final model (v3)** | EfficientNetB3 (ImageNet weights), grayscale repeated to 3 channels → Global Average Pooling → Dropout(0.4) → Softmax(4) |
-| **Baseline model (v1)** | 4 blocks of (Conv 3×3 → BatchNorm → ReLU) ×2 → MaxPool → Dropout, with 32 → 64 → 128 → 256 filters, then Global Average Pooling → Dense(256) → Dropout(0.4) → Softmax(4) |
-| **Training (v3)** | Head first (Adam 1e-3, 5 epochs), then full fine-tuning (AdamW, cosine decay from 1e-4, label smoothing 0.1, BatchNorm frozen), class weights, early stopping on validation accuracy |
-| **Training (v1)** | Adam (lr 1e-3), sparse categorical cross-entropy, balanced class weights, on-the-fly flip / rotation / zoom, EarlyStopping (patience 8), ReduceLROnPlateau, ModelCheckpoint |
-| **Evaluation** | Reported on all test images **and** on original scans only |
-
-<details>
-<summary><b>🛡️ Why split by scan ID? (avoiding data leakage)</b></summary>
+<summary><b>🛡️ Why split by scan? (avoiding data leakage)</b></summary>
 <br>
 
 The dataset stores every original scan together with **6 augmented copies**: brightened (`_BR_`), darkened (`_DA_`),
 horizontally flipped (`_HF_`), rotated (`_RO_`), salt-and-pepper noise (`_SP_`) and vertically flipped (`_VF_`).
 
 If the files are split at random, a flipped copy of a test scan can end up in the training set. The model then
-scores well on test images it has effectively already seen, and the reported accuracy is higher than it would be
-on new patients. Many public notebooks for this dataset make this mistake.
+scores well on test images it has effectively already seen. Many public notebooks for this dataset make this
+mistake.
 
-This project gives every file a **scan ID** (`P_100_HF_.jpg` → `pituitary_tumor/P_100`) and splits the
-**scan IDs**, so all 7 versions of a scan always land in the same split. An assertion in the notebook fails if any
-scan appears in two splits.
+`data_split.py` gives every file a **scan ID** (`P_100_HF_.jpg` → `pituitary_tumor/P_100`) and splits the
+**scan IDs**, so all 7 versions of a scan always land in the same split. The step fails if any scan appears in
+two splits.
 
 ```mermaid
 flowchart LR
@@ -429,36 +342,12 @@ flowchart LR
 
 </details>
 
-<details>
-<summary><b>🧱 v1 CNN architecture</b></summary>
-<br>
-
-```
-Input (224, 224, 1)
-├─ RandomFlip · RandomRotation(0.05) · RandomZoom(0.1)        ← training-time augmentation
-├─ Block 1: [Conv2D(32)  → BN → ReLU] ×2 → MaxPool → Dropout(0.10)
-├─ Block 2: [Conv2D(64)  → BN → ReLU] ×2 → MaxPool → Dropout(0.15)
-├─ Block 3: [Conv2D(128) → BN → ReLU] ×2 → MaxPool → Dropout(0.20)
-├─ Block 4: [Conv2D(256) → BN → ReLU] ×2 → MaxPool → Dropout(0.25)
-├─ GlobalAveragePooling2D
-├─ Dense(256, ReLU) → Dropout(0.40)
-└─ Dense(4, Softmax)                                           → glioma | meningioma | normal | pituitary
-
-Total parameters: 1,241,380
-```
-
-Global average pooling replaces a large Flatten + Dense layer, which keeps the parameter count small and reduces
-overfitting.
-
-</details>
-
 ---
 
 ## 🔬 OpenCV preprocessing
 
-Raw scans have a lot of empty background and come in different sizes (mostly 224×224 and 512×512, plus a few
-others). Some contain salt-and-pepper noise, and brightness varies. Every image goes through this OpenCV pipeline
-before it reaches the CNN:
+Raw scans have a lot of empty background and come in different sizes (mostly 224×224 and 512×512). Some contain
+salt-and-pepper noise, and brightness varies. Every image goes through this OpenCV pipeline before the CNN sees it:
 
 <img src="images/opencv_steps.png" alt="OpenCV preprocessing steps for one scan per class">
 
@@ -468,18 +357,18 @@ before it reaches the CNN:
 
 | # | Step | OpenCV | Why |
 |:-:|:--|:--|:--|
-| 1 | Read as grayscale | `cv2.imread(path, cv2.IMREAD_GRAYSCALE)` | MRI is single-channel; three identical RGB channels waste memory |
+| 1 | Read as grayscale | `cv2.imread(path, cv2.IMREAD_GRAYSCALE)` | MRI is single-channel |
 | 2 | Remove noise | `cv2.medianBlur` | Removes salt-and-pepper dots while keeping edges sharp |
 | 3 | Blur for masking | `cv2.GaussianBlur` | Smooths the image so the head outline comes out as one clean shape |
 | 4 | Threshold | `cv2.threshold` | Pixels brighter than the background (measured from the image border) + 15 become the head mask |
 | 5 | Clean the mask | `cv2.morphologyEx` (open, close) | *Open* removes specks; *close* fills gaps so the head is one solid blob |
 | 6 | Find the head | `cv2.findContours` | The largest external contour is the head |
 | 7 | Crop | `cv2.boundingRect` + slicing | Cuts away background so the head fills the frame |
-| 8 | Boost contrast | `cv2.createCLAHE` | Local histogram equalisation makes tumor boundaries stand out |
-| 9 | Resize | `cv2.resize(..., interpolation=cv2.INTER_AREA)` | Every image becomes 224×224 (300×300 for v3); `INTER_AREA` is best for shrinking |
+| 8 | Boost contrast | `cv2.createCLAHE` | Local histogram equalization makes tumor boundaries stand out |
+| 9 | Resize | `cv2.resize(..., interpolation=cv2.INTER_AREA)` | Every image becomes 300×300 |
 
-The threshold adapts to each image's own background level, so brightened scans (grey background instead of black)
-are still cropped correctly. If no head outline is found, the full image is used instead of failing.
+The threshold adapts to each image's own background level, so brightened scans are still cropped correctly. If no
+head outline is found, the full image is used instead of failing.
 
 </details>
 
@@ -497,15 +386,14 @@ are still cropped correctly. If no head outline is found, the full image is used
 
 [**Brain MRI images dataset**](https://www.kaggle.com/datasets/babaraliuser/brain-mri-images-dataset) by Babar Ali on Kaggle.
 
-| Class | Images | Original scans |
-|:--|--:|--:|
-| Glioma tumor | 6,307 | 901 |
-| Meningioma tumor | 6,391 | 913 |
-| Normal | 3,066 | 438 |
-| Pituitary tumor | 5,908 | 844 |
-| **Total** | **21,672** | **3,096** |
+| Class | Images | Original scans | Training | Validation | Test |
+|:--|--:|--:|--:|--:|--:|
+| Glioma tumor | 6,307 | 901 | 5,047 | 630 | 630 |
+| Meningioma tumor | 6,391 | 913 | 5,110 | 637 | 644 |
+| Normal | 3,066 | 438 | 2,450 | 308 | 308 |
+| Pituitary tumor | 5,908 | 844 | 4,725 | 595 | 588 |
+| **Total** | **21,672** | **3,096** | **17,332** | **2,170** | **2,170** |
 
-The normal class is about half the size of the others; balanced class weights correct for this during training.
 The images are **not** included in this repository. Download them from Kaggle.
 
 <details>
@@ -521,33 +409,7 @@ The images are **not** included in this repository. Download them from Kaggle.
 ## 🚀 Run it yourself
 
 <details open>
-<summary><b>Option 1: Kaggle (easiest, free GPU)</b></summary>
-<br>
-
-1. Import a notebook into a new Kaggle notebook: `brain_tumor_cnn_v3.ipynb` for the final model, or
-   `brain_tumor_cnn.ipynb` for the v1 baseline.
-2. **Add Input** → search *Brain MRI images dataset* (Babar Ali) → **+**.
-3. **Settings → Accelerator → GPU T4 x2**, and **Internet On** (v3 downloads the EfficientNetB3 weights).
-4. **Save Version → Save & Run All (Commit)** so it runs in the background. The first cell finds the dataset
-   automatically. v3 takes about 2.5 hours; v1 about 1.5 hours.
-
-The v2, v2.1 and v3 notebooks can also load the earlier models (attach them as inputs) to include them in their
-comparisons and ensembles; each notebook's introduction lists the inputs it uses.
-
-</details>
-
-<details>
-<summary><b>Option 2: Google Colab</b></summary>
-<br>
-
-1. Click **Open in Colab** at the top and set **Runtime → Change runtime type → GPU**.
-2. Download the dataset from Kaggle (manually, or with the [Kaggle API](https://github.com/Kaggle/kaggle-api)) and unzip it into the Colab working folder.
-3. Run all cells. The setup cell searches for the `glioma_tumor` folder wherever you unzipped it.
-
-</details>
-
-<details>
-<summary><b>Option 3: Your own machine</b></summary>
+<summary><b>Option 1: Your own machine</b></summary>
 <br>
 
 ```bash
@@ -555,32 +417,102 @@ git clone https://github.com/vignxhhh/brain-tumor-mri-cnn.git
 cd brain-tumor-mri-cnn
 pip install -r requirements.txt
 
-# download the dataset from Kaggle and unzip it so the class folders are under data/mri/
-jupyter notebook brain_tumor_cnn_v3.ipynb
+# download the dataset from Kaggle and unzip it (the four class folders are found automatically)
+python src/main.py                              # whole pipeline
+python src/main.py --steps split preprocess     # or only some steps
+python src/metrics.py                           # any single file runs on its own
 ```
 
-A GPU is strongly recommended. On a CPU, set the environment variable `IMG_SIZE=128` to speed things up.
+Every setting in `src/config.py` can be overridden with an environment variable, for example
+`IMG_SIZE=224 FT_EPOCHS=10 python src/main.py`. A GPU is strongly recommended: the full run takes about 3 hours on
+a T4. The SMOTE step works on the full-resolution training images, so it needs plenty of RAM (a Kaggle GPU
+session's memory was enough).
 
 </details>
 
 <details>
-<summary><b>Use the trained model without retraining</b></summary>
+<summary><b>Option 2: Kaggle (free GPU)</b></summary>
 <br>
 
-`models/best_model.keras` (15 MB) is the trained **v1** network. The v3 EfficientNetB3 model is too large for
-this repository; running `brain_tumor_cnn_v3.ipynb` produces it as `efficientnetb3_final.keras`. To classify a new scan, run the notebook's preprocessing
-and prediction cells and then:
+1. **Code → New Notebook**, then **File → Editor type → Script** (no notebook needed).
+2. Paste in [`kaggle_run.py`](kaggle_run.py). It downloads this repository and runs `src/main.py` step by step.
+3. **Add Input** → search *Brain MRI images dataset* (Babar Ali) → **+**.
+4. **Settings → Accelerator → GPU T4**, and **Internet On**.
+5. **Save Version → Save & Run All**. Results appear in the Output tab under `outputs/`.
 
-```python
-from tensorflow import keras
-model = keras.models.load_model("models/best_model.keras")
+</details>
 
-label, scores = predict_image("path/to/scan.jpg", model)   # applies the same OpenCV preprocessing
-print(label, scores)
+<details>
+<summary><b>Outputs</b></summary>
+<br>
+
+```
+outputs/
+├── split.csv                         # every image with its scan ID, class and split
+├── models/efficientnetb3_smote_best.keras
+├── figures/                          # confusion matrices, ROC/PR curves, training curves, SMOTE charts
+└── metrics/
+    ├── metrics_original.csv          # every metric for training / validation / test (original scans)
+    ├── metrics_all.csv               # same, all images
+    ├── *_per_class_*.csv             # per-class metrics for each split
+    ├── fit_diagnosis.json            # over/underfitting check
+    └── training_history.csv
 ```
 
-Each model expects images preprocessed exactly as in its training (OpenCV crop + CLAHE, grayscale, 224×224 for
-v1 or 300×300 for v3).
+The trained model (215 MB) is too large for GitHub; running the pipeline produces it.
+
+</details>
+
+---
+
+## 📈 How the model improved (v1 → v4)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/results_by_version_dark.png">
+  <img src="images/results_by_version_light.png" alt="Accuracy on held-out test scans: v1 94.0%, tuned CNN 92.7%, EfficientNetB0 94.6%, v2.1 ensemble 94.8%, v3 EfficientNetB3 98.1%, v4 EfficientNetB3 + SMOTE 98.4%">
+</picture>
+
+| Version | What changed | Test accuracy | Macro F1 | MCC |
+|:--|:--|:--:|:--:|:--:|
+| v1 | Hand-designed CNN (4 conv blocks, 1.2M parameters), 224px, class weights | 94.0% | 0.944 | 0.918 |
+| v2 | CNN architecture and hyperparameters searched with **Keras Tuner** (30 configurations) | 92.7% | 0.929 | 0.901 |
+| v2 | Transfer learning: **EfficientNetB0**, 224px | 94.6% | 0.949 | 0.927 |
+| v2.1 | Ensemble + test-time augmentation of the v1 / v2 models | 94.8% | 0.951 | 0.930 |
+| v3 | **EfficientNetB3 at 300px**, cosine learning-rate schedule, label smoothing | 98.1% | 0.982 | 0.974 |
+| **v4** | **Python scripts, stratified 80/10/10 split, SMOTE on the training set** | **98.4%** | **0.986** | **0.978** |
+
+v1 to v3 used a 70 / 15 / 15 split (465 original test scans) with class weights for imbalance; v4 uses the
+80 / 10 / 10 split with SMOTE (310 original test scans), so its test set is different. v1 to v3 were built as
+Jupyter notebooks; they are kept in the repository history at
+[commit `fade641`](https://github.com/vignxhhh/brain-tumor-mri-cnn/tree/fade641).
+
+<details>
+<summary><b>🔧 Hyperparameter optimization with Keras Tuner (v2)</b></summary>
+<br>
+
+Keras Tuner's **Hyperband** algorithm trained **30 CNN configurations** (about 2 hours on a T4 GPU), keeping the
+best by validation accuracy. It starts many configurations with a small training budget, keeps the best third,
+gives those more epochs, and repeats.
+
+| Hyperparameter | Searched | Best found |
+|:--|:--|:--:|
+| Convolution blocks | 3, 4, 5 | 5 |
+| Filters in the first block (doubling per block) | 16, 32, 48 | 32 |
+| Kernel size | 3×3, 5×5 | 3×3 |
+| Conv layers per block | 1, 2 | 2 |
+| Dropout after each block | 0.0 – 0.3 | 0.2 |
+| Dense units | 128, 256, 512 | 128 |
+| Dropout before the output | 0.2 – 0.5 | 0.2 |
+| L2 weight decay | 0, 1e-5, 1e-4 | 1e-5 |
+| Learning rate | 1e-4 – 3e-3 (log) | 1.6e-4 |
+| Optimizer | Adam, AdamW | Adam |
+| Batch size | 16, 32, 64 | 64 |
+
+<img src="images/tuner_top10.png" alt="Validation accuracy of the 10 best Keras Tuner configurations, from 91.8% down to 81.7%">
+
+The ten best configurations ranged from 91.8% down to 81.7% validation accuracy, so architecture and
+hyperparameters made a 10-point difference. The tuned CNN still did not beat a pretrained EfficientNet, which led
+to transfer learning in v3 and v4.
 
 </details>
 
@@ -590,13 +522,20 @@ v1 or 300×300 for v3).
 
 ```
 brain-tumor-mri-cnn/
-├── brain_tumor_cnn.ipynb                 # v1: data → OpenCV → hand-designed CNN → evaluation (with Kaggle outputs)
-├── brain_tumor_cnn_v2.ipynb              # v2: Keras Tuner search, all metrics, EfficientNetB0 comparison
-├── brain_tumor_cnn_v2_1_ensemble.ipynb   # v2.1: ensembles + test-time augmentation, chosen on validation
-├── brain_tumor_cnn_v3.ipynb              # v3 (final): EfficientNetB3 at 300px + ensemble comparison
-├── models/
-│   └── best_model.keras                  # trained v1 model
-├── images/                               # figures used in this README
+├── src/
+│   ├── config.py             # settings
+│   ├── data_split.py         # step 1: stratified 80/10/10 split by scan
+│   ├── preprocessing.py      # step 2: OpenCV pipeline → arrays
+│   ├── smote_balance.py      # step 3: SMOTE on the training set only
+│   ├── model.py              # EfficientNetB3 CNN + input pipeline
+│   ├── train.py              # step 4: training with validation monitoring
+│   ├── metrics.py            # all classification metrics
+│   ├── evaluate.py           # step 5: training / validation / test scores + fit check
+│   └── main.py               # runs every step in order
+├── kaggle_run.py             # runs the pipeline on a Kaggle GPU as a script
+├── docs/
+│   └── class_imbalance_and_smote.md
+├── images/                   # figures used in this README
 ├── requirements.txt
 └── README.md
 ```
@@ -609,9 +548,36 @@ brain-tumor-mri-cnn/
 > This is a student learning project and **not a medical device**. It must not be used to diagnose anyone.
 
 - Results come from **one dataset**. Scans from other hospitals, MRI machines or imaging protocols may score lower.
-- **Glioma and meningioma** are the hardest pair to separate; glioma has the lowest recall (96.3%) in the final model.
-- The test set has 465 original scans, so each scan is worth about 0.2 percentage points of accuracy.
+- The test set has 310 original scans, so each scan is worth about 0.3 percentage points of accuracy.
+- SMOTE blends images pixel by pixel; synthetic scans are not always anatomically realistic, which is why they are
+  used only for training and never for evaluation.
+- **Meningioma** has the lowest recall (95.7%); its errors are confusions with glioma and pituitary tumors.
 - Each prediction looks at a single 2D slice, not a full 3D MRI volume.
+
+---
+
+## ✅ Conclusion
+
+This project set out to classify brain MRI scans into glioma, meningioma, pituitary tumor and normal with a CNN,
+following the complete machine learning workflow. The final pipeline, written entirely as Python scripts, reaches
+**98.4% accuracy, 0.986 macro F1 and 0.978 MCC on 310 held-out test scans**.
+
+Key findings:
+
+- **Transfer learning was the biggest gain.** A pretrained EfficientNetB3 at 300×300 outperformed both a
+  hand-designed CNN (94.0%) and a CNN optimized with Keras Tuner (92.7%).
+- **SMOTE solved the class imbalance.** After SMOTE raised the normal class from 2,450 to 5,110 training images,
+  normal scans were classified perfectly (100% precision and recall), and no tumor was ever mistaken for a normal
+  scan, the most costly error in a medical setting.
+- **The model generalizes.** Validation (98.7%) and test (98.4%) accuracy agree within one point, so by the
+  test-versus-validation rule the model is a good fit, neither overfitted nor underfitted.
+- **A careful split matters as much as the model.** Splitting by scan and applying SMOTE only after the split, to
+  the training set only, keeps every reported number free of data leakage.
+
+The remaining errors are between tumor types, mainly meningioma confused with glioma or pituitary tumors. Future
+work could test the model on MRI data from other sources, use 3D MRI volumes instead of single slices, compare
+SMOTE with class weights and focal loss in a controlled experiment, and add explainability methods such as
+Grad-CAM to show which regions of a scan drive each prediction.
 
 ---
 

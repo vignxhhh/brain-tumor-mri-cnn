@@ -90,7 +90,7 @@ def save_split_comparison(table):
     import matplotlib.pyplot as plt
 
     names = ["accuracy", "balanced accuracy", "F1 (macro)", "MCC"]
-    fig, ax = plt.subplots(figsize=(8, 3.8))
+    fig, ax = plt.subplots(figsize=(8, 4.2))
     pos = np.arange(len(names))
     for i, (split, color) in enumerate(zip(SPLITS, ["#9aa4b1", "#e0a030", "#2f7fd8"])):
         vals = [table.loc[n, split] for n in names]
@@ -98,8 +98,8 @@ def save_split_comparison(table):
         ax.bar_label(bars, fmt="%.3f", fontsize=7, padding=2)
     ax.set_xticks(pos, names)
     ax.set_ylim(min(0.8, table.loc[names].min().min() - 0.02), 1.01)
-    ax.set_title("Original scans: training vs validation vs test")
-    ax.legend(frameon=False, ncol=3, loc="lower right")
+    ax.set_title("Original scans: training vs validation vs test", pad=28)
+    ax.legend(frameon=False, ncol=3, loc="lower center", bbox_to_anchor=(0.5, 1.0))
     ax.spines[["top", "right"]].set_visible(False)
     fig.tight_layout()
     fig.savefig(C.FIG_DIR / "train_val_test_comparison.png", dpi=120)

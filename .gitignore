@@ -7,9 +7,10 @@ archive/
 outputs/
 preprocessed_*/
 
-# Python / Jupyter
+# Python (this project uses .py scripts only)
 __pycache__/
 *.pyc
+*.ipynb
 .ipynb_checkpoints/
 .venv/
 venv/
