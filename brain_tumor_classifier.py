@@ -443,6 +443,9 @@ def run_split_step(config: PipelineConfig) -> pd.DataFrame:
     for split in SPLIT_NAMES:
         logger.info("%-5s %6d images from %5d scans.", split, image_counts[split], scan_counts[split])
     logger.info("Images per class and split:\n%s", pd.crosstab(split_images["class"], split_images["split"]))
+    scans = split_images.drop_duplicates("scan_id")
+    class_share = pd.crosstab(scans["class"], scans["split"], normalize="columns").reindex(columns=list(SPLIT_NAMES))
+    logger.info("Class share of scans in each split (stratified, so the columns match):\n%s", class_share.round(3))
     return split_images
 
 
@@ -922,6 +925,8 @@ def run_train_step(config: PipelineConfig) -> None:
     best_epoch = int(np.argmax(history["val_accuracy"]))
     summary = {
         "backbone": config.backbone,
+        "image_size": config.image_size,
+        "training_images_after_smote": int(np.load(config.array_dir / "train_smote_labels.npy").size),
         "epochs_run": len(history["accuracy"]),
         "best_epoch": best_epoch + 1,
         "best_val_accuracy": float(history["val_accuracy"][best_epoch]),
