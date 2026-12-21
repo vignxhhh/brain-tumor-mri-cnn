@@ -1,6 +1,6 @@
 # Class imbalance, SMOTE, and how a CNN deals with imbalanced classes
 
-Learning notes for the v4 pipeline (`src/`). They cover what class imbalance is, the ways to handle it, how SMOTE
+Learning notes for the v4 pipeline (`brain_tumor_classifier.py`). They cover what class imbalance is, the ways to handle it, how SMOTE
 works and the rules for applying it, and what a CNN does (and does not do) about imbalance on its own.
 
 ---
@@ -72,7 +72,7 @@ flowchart LR
 **For images,** each 300×300 grayscale scan is flattened into a vector of 90,000 pixel values, and SMOTE
 interpolates between two scans pixel by pixel. A synthetic scan is a blend of two real scans of the same class.
 
-**In this project** (`src/smote_balance.py`, with `imblearn.over_sampling.SMOTE`):
+**In this project** (`balance_with_smote()`, with `imblearn.over_sampling.SMOTE`):
 
 | Class | Before SMOTE | After SMOTE | Synthetic images added |
 |:--|--:|--:|--:|
@@ -104,9 +104,9 @@ flowchart TB
 2. **Apply SMOTE to the training set only.** Validation and test sets must stay real, untouched data, because
    they stand in for new patients. Synthetic scans there would measure performance on data that does not exist.
 3. **Split by scan, not by image.** Every scan here also has 6 augmented copies. All seven images of a scan stay in
-   the same split, so no copy of a test scan is in training. (`src/data_split.py` checks this.)
+   the same split, so no copy of a test scan is in training. (`validate_no_scan_leakage()` checks this.)
 
-`src/main.py` runs the steps in exactly this order: split → preprocess → SMOTE (training only) → train → evaluate.
+`main()` runs the steps in exactly this order: split → preprocess → SMOTE (training only) → train → evaluate.
 
 **Limitations of SMOTE on images:** pixel-wise blending of two scans can produce slightly "ghosted" images that are
 not anatomically real, and it ignores the spatial structure that a CNN relies on. It works well when the two scans
@@ -144,7 +144,7 @@ over-correct toward the minority class.
 
 ## 6. Over- and underfitting check used in this project
 
-After training, `src/evaluate.py` compares the scores on the three splits:
+After training, `diagnose_model_fit()` compares the scores on the three splits:
 
 - **test score < validation score** → the model is **overfitted** (it fits the data it was tuned on better than new data)
 - **test score > validation score** → the model is **underfitted**

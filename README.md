@@ -49,7 +49,7 @@ The work follows the complete machine learning workflow on a public Kaggle datas
 The final model classifies **98.4% of the held-out test scans correctly (305 of 310)**, with perfect precision
 and recall on the normal class, and passes the over/underfitting check as a **good fit**.
 
-The whole pipeline is plain Python (`src/*.py`, each file with a `main()` function).
+The whole pipeline is plain Python: one module, [`brain_tumor_classifier.py`](brain_tumor_classifier.py), plus its unit tests.
 
 ---
 
@@ -261,28 +261,45 @@ over-correct toward the minority class).
 
 ## ⚙️ How it works
 
-The pipeline is a set of Python modules in [`src/`](src). Each file has a `main()` and can run on its own;
-[`src/main.py`](src/main.py) runs them in order.
+The whole pipeline lives in one module, [`brain_tumor_classifier.py`](brain_tumor_classifier.py), with its unit
+tests in [`test_brain_tumor_classifier.py`](test_brain_tumor_classifier.py). `main()` runs five steps in a fixed
+order; each step saves its results, so any step can be rerun on its own with `--steps`.
 
 ```mermaid
 flowchart LR
-    A["<b>data_split.py</b><br/>stratified 80/10/10<br/>by scan"] --> B["<b>preprocessing.py</b><br/>OpenCV pipeline<br/>→ arrays"] --> C["<b>smote_balance.py</b><br/>SMOTE on<br/>training only"] --> D["<b>train.py</b><br/>EfficientNetB3<br/>fine-tuning"] --> E["<b>evaluate.py</b><br/>all metrics<br/>+ fit check"]
+    A["<b>split</b><br/>stratified 80/10/10<br/>by scan"] --> B["<b>preprocess</b><br/>OpenCV pipeline<br/>→ arrays"] --> C["<b>smote</b><br/>SMOTE on<br/>training only"] --> D["<b>train</b><br/>EfficientNetB3<br/>fine-tuning"] --> E["<b>evaluate</b><br/>all metrics<br/>+ fit check"]
     classDef m fill:#1f6feb22,stroke:#1f6feb
     class A,B,C,D,E m
 ```
 
-| File | Role |
+| Step | Main functions | What it does |
+|:--|:--|:--|
+| `split` | `list_dataset_images()`, `split_dataset_by_scan()`, `validate_no_scan_leakage()` | Groups each scan with its 6 augmented copies, makes a stratified 80 / 10 / 10 split by scan, and stops with `DataLeakageError` if any scan is in two splits |
+| `preprocess` | `find_head_bounding_box()`, `preprocess_mri_image()` | OpenCV pipeline for every image, then one NumPy array per split |
+| `smote` | `balance_with_smote()` | SMOTE (imbalanced-learn) on the training array only |
+| `train` | `build_cnn_model()`, `train_cnn_model()` | EfficientNetB3 with a new 4-class head, two-phase training, early stopping on validation accuracy |
+| `evaluate` | `compute_classification_metrics()`, `diagnose_model_fit()` | Every metric on training, validation and test sets, figures, and the over/underfitting check |
+
+### Code quality
+
+The code follows a standard set of Python function practices:
+
+| Practice | How it is applied |
 |:--|:--|
-| [`config.py`](src/config.py) | All settings in one place (split fractions, image size, epochs, …); any of them can be overridden with an environment variable |
-| [`data_split.py`](src/data_split.py) | Groups each scan with its 6 augmented copies, then makes a stratified 80 / 10 / 10 split by scan and checks that no scan is in two splits |
-| [`preprocessing.py`](src/preprocessing.py) | OpenCV pipeline for every image, then one NumPy array per split |
-| [`smote_balance.py`](src/smote_balance.py) | SMOTE (imbalanced-learn) on the training array only |
-| [`model.py`](src/model.py) | EfficientNetB3 CNN with a new 4-class head, plus the tf.data input pipeline |
-| [`train.py`](src/train.py) | Two-phase training on the balanced training set, early stopping on validation accuracy |
-| [`metrics.py`](src/metrics.py) | Every classification metric for one set of predictions |
-| [`evaluate.py`](src/evaluate.py) | Scores training, validation and test sets, saves figures and tables, runs the fit check |
-| [`main.py`](src/main.py) | Runs the steps in order |
-| [`kaggle_run.py`](kaggle_run.py) | Runs the pipeline on a Kaggle GPU as a Python script |
+| Single responsibility | 40+ small functions, each named for the one task it does (`balance_with_smote()`, `diagnose_model_fit()`) |
+| Type annotations | Every parameter and return value; checked with **mypy** (no issues) |
+| Docstrings | Google style with `Args`, `Returns`, `Raises` and examples on every function |
+| Input validation | Bad inputs raise specific exceptions (`ValueError`, `FileNotFoundError`, `DatasetError`, `DataLeakageError`, `MissingArtifactError`) |
+| Logging | Python's `logging` module, configured once in `main()`; no `print()` |
+| Constants | Every setting and threshold is a named constant at the top of the module, or a command-line option |
+| Unit tests | 45 **pytest** tests: normal cases, boundary cases and expected errors |
+| Style | **Ruff** lint and formatting (PEP 8, PEP 257), settings in `pyproject.toml` |
+
+```bash
+pytest            # 45 passed
+ruff check .      # All checks passed!
+mypy *.py         # Success: no issues found
+```
 
 ### The CNN and how it is trained
 
@@ -318,7 +335,7 @@ If the files are split at random, a flipped copy of a test scan can end up in th
 scores well on test images it has effectively already seen. Many public notebooks for this dataset make this
 mistake.
 
-`data_split.py` gives every file a **scan ID** (`P_100_HF_.jpg` → `pituitary_tumor/P_100`) and splits the
+`get_scan_id()` gives every file a **scan ID** (`P_100_HF_.jpg` → `pituitary_tumor/P_100`) and splits the
 **scan IDs**, so all 7 versions of a scan always land in the same split. The step fails if any scan appears in
 two splits.
 
@@ -418,15 +435,14 @@ cd brain-tumor-mri-cnn
 pip install -r requirements.txt
 
 # download the dataset from Kaggle and unzip it (the four class folders are found automatically)
-python src/main.py                              # whole pipeline
-python src/main.py --steps split preprocess     # or only some steps
-python src/metrics.py                           # any single file runs on its own
+python brain_tumor_classifier.py                            # whole pipeline
+python brain_tumor_classifier.py --steps split preprocess   # or only some steps
+python brain_tumor_classifier.py --help                     # every option
+pytest                                                      # run the unit tests
 ```
 
-Every setting in `src/config.py` can be overridden with an environment variable, for example
-`IMG_SIZE=224 FT_EPOCHS=10 python src/main.py`. A GPU is strongly recommended: the full run takes about 3 hours on
-a T4. The SMOTE step works on the full-resolution training images, so it needs plenty of RAM (a Kaggle GPU
-session's memory was enough).
+A GPU is strongly recommended: the full run takes about 3 hours on a T4. The SMOTE step works on the
+full-resolution training images, so it needs plenty of RAM (a Kaggle GPU session's memory was enough).
 
 </details>
 
@@ -435,7 +451,17 @@ session's memory was enough).
 <br>
 
 1. **Code → New Notebook**, then **File → Editor type → Script** (no notebook needed).
-2. Paste in [`kaggle_run.py`](kaggle_run.py). It downloads this repository and runs `src/main.py` step by step.
+2. Paste in this launcher:
+   ```python
+   import subprocess
+
+   subprocess.run(
+       "pip install -q imbalanced-learn && git clone --depth 1 https://github.com/vignxhhh/brain-tumor-mri-cnn.git code"
+       " && python code/brain_tumor_classifier.py --output-dir /kaggle/working/outputs",
+       shell=True,
+       check=True,
+   )
+   ```
 3. **Add Input** → search *Brain MRI images dataset* (Babar Ali) → **+**.
 4. **Settings → Accelerator → GPU T4**, and **Internet On**.
 5. **Save Version → Save & Run All**. Results appear in the Output tab under `outputs/`.
@@ -456,7 +482,8 @@ outputs/
     ├── metrics_all.csv               # same, all images
     ├── *_per_class_*.csv             # per-class metrics for each split
     ├── fit_diagnosis.json            # over/underfitting check
-    └── training_history.csv
+    ├── training_history.csv
+    └── training_summary.json
 ```
 
 The trained model (215 MB) is too large for GitHub; running the pipeline produces it.
@@ -522,20 +549,12 @@ to transfer learning in v3 and v4.
 
 ```
 brain-tumor-mri-cnn/
-├── src/
-│   ├── config.py             # settings
-│   ├── data_split.py         # step 1: stratified 80/10/10 split by scan
-│   ├── preprocessing.py      # step 2: OpenCV pipeline → arrays
-│   ├── smote_balance.py      # step 3: SMOTE on the training set only
-│   ├── model.py              # EfficientNetB3 CNN + input pipeline
-│   ├── train.py              # step 4: training with validation monitoring
-│   ├── metrics.py            # all classification metrics
-│   ├── evaluate.py           # step 5: training / validation / test scores + fit check
-│   └── main.py               # runs every step in order
-├── kaggle_run.py             # runs the pipeline on a Kaggle GPU as a script
+├── brain_tumor_classifier.py       # the whole pipeline: split → preprocess → SMOTE → train → evaluate
+├── test_brain_tumor_classifier.py  # 45 pytest unit tests
+├── pyproject.toml                  # Ruff, mypy and pytest settings
 ├── docs/
 │   └── class_imbalance_and_smote.md
-├── images/                   # figures used in this README
+├── images/                         # figures used in this README
 ├── requirements.txt
 └── README.md
 ```

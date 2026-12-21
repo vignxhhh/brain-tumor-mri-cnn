@@ -1,0 +1,34 @@
+[project]
+name = "brain-tumor-mri-cnn"
+version = "4.1.0"
+description = "Brain tumor MRI classification with OpenCV preprocessing, SMOTE and an EfficientNetB3 CNN"
+requires-python = ">=3.10"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "D", "ANN", "SIM", "PL"]
+ignore = [
+    "D203", "D213",    # docstring layout: Google style
+    "ANN401",          # Matplotlib figures are typed as Any
+    "PLR0913",         # plotting helpers take several arguments
+    "PLR2004",         # numeric literals in tests
+    "PLC0415",         # TensorFlow and Matplotlib are imported only where needed
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"test_*.py" = ["D103", "ANN001"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+warn_unused_ignores = true
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = ["."]

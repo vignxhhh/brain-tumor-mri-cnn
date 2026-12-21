@@ -6,3 +6,8 @@ pandas
 scikit-learn
 matplotlib
 seaborn
+
+# development tools (tests, lint, type checks)
+pytest
+ruff
+mypy
