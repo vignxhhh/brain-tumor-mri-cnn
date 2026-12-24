@@ -280,7 +280,7 @@ flowchart LR
 
 | Method | Functions it uses | What it does |
 |:--|:--|:--|
-| `load_dataset()` | `get_scan_id()`, `is_original_image()` | Lists every image with its class, and links each scan to its 6 augmented copies |
+| `load_dataset()` | `parse_image_name()` | Lists every image with its class, and links each scan to its 6 augmented copies |
 | `split_dataset()` | | Stratified 80 / 10 / 10 split by scan; stops with an error if any scan is in two sets |
 | `preprocess_images()` | `preprocess_mri_image()`, `find_head_bounding_box()` | OpenCV pipeline for every image, one array per set |
 | `balance_training_set()` | `balance_with_smote()`, `plot_class_balance()` | SMOTE on the training set only |
@@ -295,16 +295,16 @@ Every function and method follows the same standard:
 |:--|:--|
 | Naming and single responsibility | Each function does one task and is named for it with a verb, e.g. `balance_with_smote()`; every function stays within 40 lines of code, 5 parameters and a complexity of 10 |
 | Type annotations | Every parameter and return value; checked with **mypy** (no issues) |
-| Docstrings and comments | Google style with `Args`, `Returns`, `Raises` and `Examples`, plus comments explaining each block of code |
+| Docstrings and comments | Google style with `Args`, `Returns`, `Raises` and `Examples`, plus a one-line comment above each block of code saying what it does |
 | Input validation | Every function checks its inputs before it starts |
 | Error handling | Every function has its own `try/except` for the specific errors it can hit, logs the details and raises `BrainTumorClassifierError` with the original error attached |
 | Logging | Python's `logging` module, to the console and to `outputs/brain_tumor_classifier.log`; every message names the function that wrote it |
 | Constants | Every setting and threshold is a named constant at the top of the file |
-| Unit tests | 57 **pytest** tests: normal cases, boundary cases and expected errors |
+| Unit tests | 56 **pytest** tests: normal cases, boundary cases and expected errors |
 | Style | **Ruff** lint and formatting (PEP 8, PEP 257), settings in `pyproject.toml` |
 
 ```bash
-pytest            # 57 passed
+pytest            # 56 passed
 ruff check .      # All checks passed!
 mypy *.py         # Success: no issues found
 ```
@@ -343,7 +343,7 @@ If the files are split at random, a flipped copy of a test scan can end up in th
 scores well on test images it has effectively already seen. Many public notebooks for this dataset make this
 mistake.
 
-`get_scan_id()` gives every file a **scan ID** (`P_100_HF_.jpg` → `pituitary_tumor/P_100`) and splits the
+`parse_image_name()` gives every file a **scan ID** (`P_100_HF_.jpg` → `pituitary_tumor/P_100`) and splits the
 **scan IDs**, so all 7 versions of a scan always land in the same split. The step fails if any scan appears in
 two splits.
 
@@ -481,7 +481,7 @@ full-resolution training images, so it needs plenty of RAM (a Kaggle GPU session
 
 ```
 outputs/
-├── brain_tumor_classifier.log        # log of the whole run, including any errors
+├── brain_tumor_classifier.log        # log of the whole run: progress, training summary, fit verdict, errors
 ├── split.csv                         # every image with its scan ID, class and split
 ├── efficientnetb3_smote_best.keras   # the trained model
 ├── figures/                          # confusion matrix, ROC curves, training curves, SMOTE charts
@@ -489,9 +489,7 @@ outputs/
     ├── metrics_original.csv          # every metric for training / validation / test (original scans)
     ├── metrics_all.csv               # same, all images
     ├── test_per_class.csv            # per-class metrics, test set, original scans
-    ├── fit_diagnosis.json            # over/underfitting check
-    ├── training_history.csv
-    └── training_summary.json
+    └── training_history.csv          # accuracy and loss for every epoch
 ```
 
 The trained model (215 MB) is too large for GitHub; running the program produces it.
@@ -558,7 +556,7 @@ to transfer learning in v3 and v4.
 ```
 brain-tumor-mri-cnn/
 ├── brain_tumor_classifier.py       # the program: BrainTumorClassifier class + functions
-├── test_brain_tumor_classifier.py  # 57 pytest unit tests
+├── test_brain_tumor_classifier.py  # 56 pytest unit tests
 ├── pyproject.toml                  # Ruff, mypy and pytest settings
 ├── docs/
 │   └── class_imbalance_and_smote.md

@@ -28,7 +28,6 @@ Usage:
 
 from __future__ import annotations
 
-import json
 import logging
 import random
 import re
@@ -59,7 +58,7 @@ from sklearn.metrics import (
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import label_binarize
 
-matplotlib.use("Agg")  # draw charts to files only; no screen needed
+matplotlib.use("Agg")  # save charts to files without opening a window
 import matplotlib.pyplot as plt  # noqa: E402
 import seaborn as sns  # noqa: E402
 
@@ -80,8 +79,7 @@ SPLIT_NAMES = ("train", "val", "test")
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png")
 DATA_SEARCH_ROOTS = ("/kaggle/input", ".")
 
-# Every original scan has six augmented copies. Their file names end in one of
-# these suffixes, for example P_100_HF_.jpg is a copy of P_100.jpg.
+# File-name endings of the six augmented copies of each scan (e.g. P_100_HF_.jpg).
 AUGMENTATION_SUFFIX = re.compile(r"_(BR|DA|HF|RO|SP|VF)_$", re.IGNORECASE)
 
 # Data split
@@ -90,7 +88,7 @@ VAL_FRACTION = 0.10
 TEST_FRACTION = 0.10
 
 # OpenCV preprocessing
-IMAGE_SIZE = 300  # native input size of EfficientNetB3
+IMAGE_SIZE = 300  # EfficientNetB3 input size
 MEDIAN_BLUR_KERNEL = 3
 MASK_BLUR_KERNEL = 5
 MASK_GAUSSIAN_KERNEL = (5, 5)
@@ -119,13 +117,13 @@ WEIGHT_DECAY = 1e-5
 LABEL_SMOOTHING = 0.1
 EARLY_STOPPING_PATIENCE = 8
 COSINE_DECAY_ALPHA = 0.02
-AUGMENT_ROTATION = 0.05  # fraction of a full turn, about 18 degrees
+AUGMENT_ROTATION = 0.05  # fraction of a full turn (about 18 degrees)
 AUGMENT_ZOOM = 0.1
 AUGMENT_CONTRAST = 0.1
 DROPOUT_RATE = 0.4
 
 # Evaluation
-FIT_TOLERANCE = 0.01  # largest test-vs-validation accuracy gap still counted as a good fit
+FIT_TOLERANCE = 0.01  # largest test-vs-validation gap counted as a good fit
 GAP_DECIMALS = 10
 PROBABILITY_EPSILON = 1e-7
 TOP_K = 2
@@ -169,12 +167,10 @@ def find_data_directory(search_roots: tuple[str, ...] = DATA_SEARCH_ROOTS) -> Pa
     logger.info("Searching for the dataset in %s.", ", ".join(search_roots))
     try:
         for root in search_roots:
-            # Look for the first class folder anywhere under this root.
-            matches = [
-                path for path in Path(root).rglob(CLASS_FOLDERS[0]) if path.is_dir() and "outputs" not in path.parts
-            ]
+            # Search the root for the first class folder.
+            matches = [path for path in Path(root).rglob(CLASS_FOLDERS[0]) if path.is_dir()]
             if matches:
-                # The shortest path is the real dataset, not a nested copy.
+                # Use the shortest match: the dataset itself, not a nested copy.
                 data_dir = min(matches, key=lambda path: len(path.parts)).parent
                 logger.info("Found the dataset in %s.", data_dir)
                 return data_dir
@@ -184,66 +180,39 @@ def find_data_directory(search_roots: tuple[str, ...] = DATA_SEARCH_ROOTS) -> Pa
         raise BrainTumorClassifierError("Could not find the dataset.") from error
 
 
-def get_scan_id(image_path: Path) -> str:
-    """Return the ID shared by an original scan and its augmented copies.
+def parse_image_name(image_path: Path) -> tuple[str, bool]:
+    """Read the scan ID and the original-or-copy flag from an image's file name.
+
+    An original scan and its six augmented copies share one scan ID.
 
     Args:
         image_path: Path of one image inside its class folder.
 
     Returns:
-        The class folder and the file name without its augmentation suffix.
+        The scan ID (class folder and file name without the augmentation
+        suffix), and True if the image is an original scan.
 
     Raises:
         BrainTumorClassifierError: If image_path is not a Path.
 
     Examples:
-        >>> get_scan_id(Path("pituitary_tumor/P_100_HF_.jpg"))
-        'pituitary_tumor/P_100'
+        >>> parse_image_name(Path("pituitary_tumor/P_100_HF_.jpg"))
+        ('pituitary_tumor/P_100', False)
     """
     try:
-        if not isinstance(image_path, Path):
-            raise TypeError(f"Expected a Path, got {type(image_path).__name__}.")
-        # Remove the suffix, so all seven versions of a scan share one ID.
+        # Remove the augmentation suffix, if there is one.
         file_stem = AUGMENTATION_SUFFIX.sub("", image_path.stem)
-        return f"{image_path.parent.name}/{file_stem}"
-    except TypeError as error:
-        logger.exception("Could not get the scan ID.")
-        raise BrainTumorClassifierError("Could not get the scan ID.") from error
-
-
-def is_original_image(image_path: Path) -> bool:
-    """Return True if the image is an original scan, not an augmented copy.
-
-    Args:
-        image_path: Path of one image.
-
-    Returns:
-        True if the file name has no augmentation suffix.
-
-    Raises:
-        BrainTumorClassifierError: If image_path is not a Path.
-
-    Examples:
-        >>> is_original_image(Path("pituitary_tumor/P_100.jpg"))
-        True
-        >>> is_original_image(Path("pituitary_tumor/P_100_HF_.jpg"))
-        False
-    """
-    try:
-        if not isinstance(image_path, Path):
-            raise TypeError(f"Expected a Path, got {type(image_path).__name__}.")
-        return AUGMENTATION_SUFFIX.search(image_path.stem) is None
-    except TypeError as error:
-        logger.exception("Could not check the image name.")
-        raise BrainTumorClassifierError("Could not check the image name.") from error
+        return f"{image_path.parent.name}/{file_stem}", file_stem == image_path.stem
+    except AttributeError as error:
+        logger.exception("Could not read the image name %s.", image_path)
+        raise BrainTumorClassifierError(f"Could not read the image name {image_path}.") from error
 
 
 def find_head_bounding_box(gray_image: NDArray[np.uint8]) -> tuple[int, int, int, int] | None:
     """Locate the head in a grayscale MRI scan.
 
-    The background brightness is measured on the image border. Pixels clearly
-    brighter than the background form a mask, and the largest shape in the
-    cleaned mask is taken as the head.
+    Pixels clearly brighter than the image border form a mask, and the
+    largest shape in the mask is taken as the head.
 
     Args:
         gray_image: Grayscale image as a 2D uint8 array.
@@ -260,26 +229,27 @@ def find_head_bounding_box(gray_image: NDArray[np.uint8]) -> tuple[int, int, int
         True
     """
     try:
+        # Check the inputs.
         if not isinstance(gray_image, np.ndarray) or gray_image.ndim != 2 or gray_image.dtype != np.uint8:
             raise ValueError("The image must be a 2D uint8 array.")
 
-        # Smooth the image so that noise does not create small false shapes.
+        # Smooth the image to remove noise.
         blurred = cv2.GaussianBlur(cv2.medianBlur(gray_image, MASK_BLUR_KERNEL), MASK_GAUSSIAN_KERNEL, 0)
 
-        # The background level is the median brightness of the image border.
+        # Background level = median brightness of the image border.
         edge = BORDER_WIDTH
         border = np.concatenate(
             [blurred[:edge].ravel(), blurred[-edge:].ravel(), blurred[:, :edge].ravel(), blurred[:, -edge:].ravel()]
         )
         threshold = float(np.median(border)) + THRESHOLD_OFFSET
 
-        # Keep pixels brighter than the background, then fill holes and remove specks.
+        # Mask the bright pixels, then fill holes and remove specks.
         _, mask = cv2.threshold(blurred, threshold, MAX_PIXEL_VALUE, cv2.THRESH_BINARY)
         kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, MORPHOLOGY_KERNEL)
         mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel, iterations=1)
         mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel, iterations=MORPHOLOGY_CLOSE_ITERATIONS)
 
-        # The largest outline is the head. Ignore it if it is too small to be one.
+        # Take the largest shape as the head, unless it is too small.
         contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         if not contours:
             return None
@@ -295,8 +265,8 @@ def find_head_bounding_box(gray_image: NDArray[np.uint8]) -> tuple[int, int, int
 def preprocess_mri_image(image_path: Path, image_size: int = IMAGE_SIZE) -> NDArray[np.uint8]:
     """Apply the OpenCV preprocessing to one MRI image.
 
-    Steps: read in grayscale, remove noise with a median blur, crop to the
-    head, enhance the contrast with CLAHE and resize to a square image.
+    Steps: read in grayscale, remove noise, crop to the head, enhance the
+    contrast (CLAHE) and resize.
 
     Args:
         image_path: Path of the image file.
@@ -314,18 +284,19 @@ def preprocess_mri_image(image_path: Path, image_size: int = IMAGE_SIZE) -> NDAr
         (300, 300)
     """
     try:
+        # Check the inputs.
         if image_size < 32:
             raise ValueError("Image size must be at least 32 pixels.")
         if not image_path.is_file():
             raise FileNotFoundError(f"Image not found: {image_path}")
 
-        # Read the image as grayscale; MRI scans carry no color information.
+        # Read the image in grayscale.
         image = cv2.imread(str(image_path), cv2.IMREAD_GRAYSCALE)
         if image is None:
             raise ValueError(f"OpenCV could not read the image: {image_path}")
         gray = np.asarray(image, dtype=np.uint8)
 
-        # Remove salt-and-pepper noise, then crop to the head plus a small margin.
+        # Remove noise and crop to the head with a small margin.
         cleaned = cv2.medianBlur(gray, MEDIAN_BLUR_KERNEL)
         box = find_head_bounding_box(gray)
         if box is not None:
@@ -333,11 +304,11 @@ def preprocess_mri_image(image_path: Path, image_size: int = IMAGE_SIZE) -> NDAr
             margin = int(CROP_MARGIN_FRACTION * max(gray.shape))
             cleaned = cleaned[max(0, y - margin) : y + height + margin, max(0, x - margin) : x + width + margin]
 
-        # CLAHE raises local contrast so that tumor edges stand out.
+        # Raise the local contrast with CLAHE.
         clahe = cv2.createCLAHE(clipLimit=CLAHE_CLIP_LIMIT, tileGridSize=CLAHE_TILE_GRID)
         enhanced = clahe.apply(cleaned)
 
-        # Shrink with INTER_AREA and enlarge with INTER_CUBIC for the sharpest result.
+        # Resize: INTER_AREA to shrink, INTER_CUBIC to enlarge.
         interpolation = cv2.INTER_AREA if max(enhanced.shape) >= image_size else cv2.INTER_CUBIC
         resized = cv2.resize(enhanced, (image_size, image_size), interpolation=interpolation)
         return np.asarray(resized, dtype=np.uint8)
@@ -363,6 +334,7 @@ def count_images_per_class(labels: NDArray[np.int64]) -> dict[str, int]:
         {'glioma': 2, 'meningioma': 0, 'normal': 1, 'pituitary': 0}
     """
     try:
+        # Check the inputs.
         if np.ndim(labels) != 1:
             raise ValueError("Labels must be a 1D array.")
         return {name: int(np.sum(labels == index)) for index, name in enumerate(CLASS_NAMES)}
@@ -379,10 +351,9 @@ def balance_with_smote(
 ) -> tuple[NDArray[np.uint8], NDArray[np.int64], NDArray[np.bool_]]:
     """Balance the classes of the training set with SMOTE.
 
-    Each image is flattened to a row of pixel values. SMOTE creates new images
-    for the smaller classes by blending a real image with one of its nearest
-    neighbors of the same class, until every class matches the largest one.
-    Use it on the training set only, after the split.
+    SMOTE creates new images for the smaller classes by blending an image with
+    one of its nearest neighbors of the same class, until every class matches
+    the largest one. Use it on the training set only, after the split.
 
     Args:
         images: Training images, shape (n, size, size), dtype uint8.
@@ -405,24 +376,24 @@ def balance_with_smote(
     """
     logger.info("Balancing %d training images with SMOTE.", len(labels))
     try:
+        # Check the inputs.
         if images.ndim != 3 or len(images) != len(labels):
             raise ValueError("Images must have shape (n, size, size) and match the number of labels.")
         smallest_class = min(count for count in count_images_per_class(labels).values() if count > 0)
         if smallest_class <= neighbors:
             raise ValueError(f"Every class needs more than {neighbors} images; the smallest has {smallest_class}.")
 
-        # Flatten each image to one row. Use float32, because SMOTE subtracts
-        # images and uint8 values would wrap around below 0.
+        # Flatten each image to one row (float32, so blending cannot wrap below 0).
         count, height, width = images.shape
         flat_images = images.reshape(count, -1).astype(np.float32)
         smote = SMOTE(sampling_strategy="auto", k_neighbors=neighbors, random_state=seed)
         flat_balanced, balanced_labels = smote.fit_resample(flat_images, labels)
 
-        # Convert back to whole pixel values and to image shape.
+        # Round back to pixel values and reshape to images.
         balanced_images = np.clip(np.rint(flat_balanced), 0, MAX_PIXEL_VALUE).astype(np.uint8)
         balanced_images = balanced_images.reshape(-1, height, width)
 
-        # SMOTE adds the new images after the originals.
+        # SMOTE appends the synthetic images after the originals.
         is_synthetic = np.arange(len(balanced_labels)) >= count
         logger.info("SMOTE added %d synthetic images.", int(is_synthetic.sum()))
         return balanced_images, balanced_labels.astype(np.int64), is_synthetic
@@ -434,9 +405,8 @@ def balance_with_smote(
 def build_cnn_model(image_size: int = IMAGE_SIZE, weights: str = WEIGHTS) -> tuple[tf.keras.Model, tf.keras.Model]:
     """Build the EfficientNetB3 CNN with a new four-class output layer.
 
-    Layers: grayscale input, light random augmentation (training only),
-    conversion to three channels, the EfficientNetB3 backbone, global average
-    pooling, dropout and a softmax output with one probability per class.
+    Layers: input, random augmentation, EfficientNetB3 backbone, pooling,
+    dropout and a softmax output with one probability per class.
 
     Args:
         image_size: Side length of the input images in pixels.
@@ -456,27 +426,27 @@ def build_cnn_model(image_size: int = IMAGE_SIZE, weights: str = WEIGHTS) -> tup
     """
     logger.info("Building the EfficientNetB3 model (%s weights).", weights)
     try:
+        # Check the inputs.
         if weights not in ("imagenet", "none"):
             raise ValueError('Weights must be "imagenet" or "none".')
         if image_size < 32:
             raise ValueError("Image size must be at least 32 pixels.")
 
-        # TensorFlow is imported here, so the rest of the file works without it.
         from tensorflow import keras
         from tensorflow.keras import layers
 
-        # Random flips, rotations, zooms and contrast changes; active only while training.
+        # Random augmentation, active only during training.
         inputs = keras.Input((image_size, image_size, 1))
         x = layers.RandomFlip("horizontal")(inputs)
         x = layers.RandomRotation(AUGMENT_ROTATION)(x)
         x = layers.RandomZoom(AUGMENT_ZOOM)(x)
         x = layers.RandomContrast(AUGMENT_CONTRAST)(x)
 
-        # EfficientNet expects three color channels with values 0-255.
+        # Grayscale to three channels, scaled to 0-255 as EfficientNet expects.
         x = layers.Concatenate()([x, x, x])
         x = layers.Rescaling(float(MAX_PIXEL_VALUE))(x)
 
-        # The pretrained backbone extracts the image features. It starts frozen.
+        # Pretrained backbone, frozen for phase 1.
         backbone = keras.applications.EfficientNetB3(
             include_top=False,
             weights=None if weights == "none" else weights,
@@ -485,7 +455,7 @@ def build_cnn_model(image_size: int = IMAGE_SIZE, weights: str = WEIGHTS) -> tup
         backbone.trainable = False
         x = backbone(x, training=False)
 
-        # The new output layers turn the features into four class probabilities.
+        # New output layers: one probability per class.
         x = layers.GlobalAveragePooling2D()(x)
         x = layers.Dropout(DROPOUT_RATE)(x)
         outputs = layers.Dense(NUM_CLASSES, activation="softmax", dtype="float32")(x)
@@ -502,9 +472,8 @@ def prepare_fine_tuning(
 ) -> None:
     """Unfreeze the backbone and set up the optimizer for fine-tuning (phase 2).
 
-    The BatchNorm layers stay frozen, so their ImageNet statistics are not
-    overwritten by small training batches. The learning rate falls smoothly
-    from 1e-4 to 2% of it over the fine-tuning epochs (cosine decay).
+    The BatchNorm layers stay frozen, and the learning rate falls smoothly from
+    1e-4 to 2% of it (cosine decay).
 
     Args:
         model: The model trained in phase 1.
@@ -520,6 +489,7 @@ def prepare_fine_tuning(
         >>> prepare_fine_tuning(model, backbone, loss, 20440, 30)
     """
     try:
+        # Check the inputs.
         if training_size < 1 or epochs < 1:
             raise ValueError("Training size and epochs must be positive.")
         from tensorflow import keras
@@ -530,7 +500,7 @@ def prepare_fine_tuning(
             if isinstance(layer, keras.layers.BatchNormalization):
                 layer.trainable = False
 
-        # AdamW with a cosine-decaying learning rate; recompiling applies the unfreezing.
+        # Recompile with AdamW and the cosine-decaying learning rate.
         steps = epochs * int(np.ceil(training_size / BATCH_SIZE))
         schedule = keras.optimizers.schedules.CosineDecay(FINE_TUNE_LEARNING_RATE, steps, alpha=COSINE_DECAY_ALPHA)
         optimizer = keras.optimizers.AdamW(schedule, weight_decay=WEIGHT_DECAY)
@@ -550,8 +520,7 @@ def make_tf_dataset(
 ) -> tf.data.Dataset:
     """Feed images to the model in batches, scaled to 0-1.
 
-    The images stay in memory as uint8 and are converted one batch at a time,
-    which keeps memory use low for 20,000+ images.
+    Images are converted one batch at a time, to keep memory use low.
 
     Args:
         images: Images, shape (n, size, size), dtype uint8.
@@ -570,6 +539,7 @@ def make_tf_dataset(
         >>> dataset = make_tf_dataset(val_images, val_labels)
     """
     try:
+        # Check the inputs.
         if images.ndim != 3 or len(images) == 0:
             raise ValueError("Images must be a non-empty array of shape (n, size, size).")
         if labels is not None and len(labels) != len(images):
@@ -582,24 +552,24 @@ def make_tf_dataset(
         label_array = labels if labels is not None else np.zeros(len(images), np.int64)
 
         def gather_batch(indices: NDArray[np.int64]) -> tuple[NDArray[np.float32], NDArray[np.int64]]:
-            # Copy one batch out of the big array and scale its pixels to 0-1.
+            # Copy one batch and scale its pixels to 0-1.
             ordered = np.sort(indices)
             batch = images[ordered].astype(np.float32)[..., None] / np.float32(MAX_PIXEL_VALUE)
             return batch, label_array[ordered].astype(np.int64)
 
         def load_batch(indices: tf.Tensor) -> tuple[tf.Tensor, tf.Tensor]:
-            # Wrap the NumPy function so TensorFlow can call it, then one-hot the labels.
+            # Let TensorFlow call the NumPy function, then one-hot encode the labels.
             batch, batch_labels = tf.numpy_function(gather_batch, [indices], [tf.float32, tf.int64])
             batch.set_shape([None, images.shape[1], images.shape[2], 1])
             batch_labels.set_shape([None])
             return batch, tf.one_hot(batch_labels, NUM_CLASSES)
 
-        # The dataset holds only image indices; the images are loaded batch by batch.
+        # Load the images batch by batch from their indices.
         dataset = tf.data.Dataset.range(len(images))
         if shuffle:
             dataset = dataset.shuffle(len(images), seed=seed, reshuffle_each_iteration=True)
         return dataset.batch(batch_size).map(load_batch, num_parallel_calls=tf.data.AUTOTUNE).prefetch(tf.data.AUTOTUNE)
-    except (ValueError, AttributeError) as error:
+    except ValueError as error:
         logger.exception("Could not create the TensorFlow dataset.")
         raise BrainTumorClassifierError("Could not create the TensorFlow dataset.") from error
 
@@ -626,12 +596,13 @@ def compute_per_class_metrics(
         1.0
     """
     try:
+        # Check the inputs.
         if len(true_labels) != len(probabilities):
             raise ValueError("Labels and probabilities must have the same length.")
         predictions = probabilities.argmax(axis=1)
         class_ids = np.arange(NUM_CLASSES)
 
-        # Specificity is not in scikit-learn, so it is counted from the confusion matrix.
+        # Specificity, counted from the confusion matrix.
         confusion = confusion_matrix(true_labels, predictions, labels=class_ids)
         true_pos = np.diag(confusion)
         false_pos = confusion.sum(axis=0) - true_pos
@@ -643,8 +614,7 @@ def compute_per_class_metrics(
             true_labels, predictions, labels=class_ids, zero_division=0
         )
 
-        # ROC-AUC and PR-AUC of each class against the rest.
-        # A class needs both positive and negative examples to get an AUC.
+        # ROC-AUC and PR-AUC per class (only where the class has positives and negatives).
         one_hot = label_binarize(true_labels, classes=class_ids)
         roc_auc = np.full(NUM_CLASSES, np.nan)
         pr_auc = np.full(NUM_CLASSES, np.nan)
@@ -686,19 +656,19 @@ def compute_classification_metrics(
         1.0
     """
     try:
+        # Check the inputs.
         if len(true_labels) == 0 or len(true_labels) != len(probabilities):
             raise ValueError("Labels and probabilities must be non-empty and the same length.")
         if probabilities.ndim != 2 or probabilities.shape[1] != NUM_CLASSES:
             raise ValueError(f"Probabilities must have shape (n, {NUM_CLASSES}).")
 
-        # Keep probabilities away from 0 so that the log loss stays finite.
+        # Clip the probabilities so the log loss stays finite.
         probabilities = np.clip(probabilities.astype(np.float64), PROBABILITY_EPSILON, 1.0)
         probabilities = probabilities / probabilities.sum(axis=1, keepdims=True)
         predictions = probabilities.argmax(axis=1)
         per_class, confusion = compute_per_class_metrics(true_labels, probabilities)
 
-        # Macro averages treat every class equally; weighted averages weight
-        # each class by its number of images.
+        # Macro = every class counts equally; weighted = by class size.
         weights = (per_class["support"] / per_class["support"].sum()).to_numpy()
         has_auc = per_class["roc_auc"].notna().to_numpy()
         accuracy = accuracy_score(true_labels, predictions)
@@ -757,13 +727,13 @@ def diagnose_model_fit(
         'good fit'
     """
     try:
+        # Check the inputs.
         if any(not 0 <= value <= 1 for value in (train_accuracy, val_accuracy, test_accuracy)):
             raise ValueError("Accuracies must be between 0 and 1.")
         if tolerance < 0:
             raise ValueError("The tolerance cannot be negative.")
 
-        # Round the gap, so that a gap of exactly the tolerance is not pushed
-        # over it by floating-point error (0.99 - 0.98 = 0.010000000000000009).
+        # Round the gap so floating-point error cannot push it over the tolerance.
         gap = round(test_accuracy - val_accuracy, GAP_DECIMALS)
         if gap < -tolerance:
             verdict = "overfitted"
@@ -810,8 +780,6 @@ def save_figure(figure: Any, output_path: Path) -> None:
 def plot_class_balance(before: dict[str, int], after: dict[str, int], output_path: Path) -> None:
     """Plot the training images per class before and after SMOTE.
 
-    The legend sits above the bars, so it never covers them.
-
     Args:
         before: Images per class before SMOTE.
         after: Images per class after SMOTE.
@@ -827,7 +795,7 @@ def plot_class_balance(before: dict[str, int], after: dict[str, int], output_pat
         figure, axis = plt.subplots(figsize=(7.5, 4.2))
         positions = np.arange(len(before))
 
-        # Two bars per class, with the count written on top of each bar.
+        # Two bars per class, labelled with their counts.
         for offset, counts, label, color in (
             (-0.2, before, "Before SMOTE", COLOR_BEFORE),
             (0.2, after, "After SMOTE", COLOR_AFTER),
@@ -839,6 +807,7 @@ def plot_class_balance(before: dict[str, int], after: dict[str, int], output_pat
         axis.set_ylabel("Training images")
         axis.set_ylim(0, max(after.values()) * 1.12)
         axis.set_title("Training images per class before and after SMOTE", pad=30)
+        # Legend above the bars, so it never covers them.
         axis.legend(frameon=False, ncol=2, loc="lower center", bbox_to_anchor=(0.5, 1.0))
         axis.spines[["top", "right"]].set_visible(False)
         save_figure(figure, output_path)
@@ -870,7 +839,7 @@ def plot_synthetic_examples(
             logger.warning("There are no synthetic images to plot.")
             return
 
-        # Pick a few synthetic images at random, with a fixed seed.
+        # Pick a few synthetic images at random (fixed seed).
         count = min(SYNTHETIC_EXAMPLES, synthetic.size)
         chosen = np.random.default_rng(RANDOM_SEED).choice(synthetic, size=count, replace=False)
         figure, axes = plt.subplots(1, count, figsize=(2.2 * count, 2.6))
@@ -904,7 +873,7 @@ def plot_training_history(history: dict[str, list[float]], head_epochs: int, out
         for axis, metric, title in zip(axes, ("accuracy", "loss"), ("Accuracy", "Loss"), strict=True):
             axis.plot(history[metric], label="Training")
             axis.plot(history[f"val_{metric}"], label="Validation")
-            # The dotted line shows where fine-tuning (phase 2) starts.
+            # Dotted line: start of fine-tuning (phase 2).
             axis.axvline(head_epochs - 0.5, color="grey", linestyle=":", linewidth=1)
             axis.set(title=title, xlabel="Epoch")
             axis.legend(frameon=False)
@@ -933,7 +902,7 @@ def plot_confusion_matrix(confusion: NDArray[np.int64], title: str, output_path:
         figure, axes = plt.subplots(1, 2, figsize=(14, 5.5))
         names = list(CLASS_NAMES)
 
-        # Left: number of images. Right: share of each true class.
+        # Left: counts. Right: share of each true class.
         row_share = confusion / confusion.sum(axis=1, keepdims=True).clip(min=1)
         sns.heatmap(
             confusion, annot=True, fmt="d", cmap="Blues", xticklabels=names, yticklabels=names, cbar=False, ax=axes[0]
@@ -973,14 +942,14 @@ def plot_roc_curves(
         figure, axis = plt.subplots(figsize=(7, 5.5))
         one_hot = label_binarize(true_labels, classes=np.arange(NUM_CLASSES))
         for index, name in enumerate(CLASS_NAMES):
-            # Skip a class that has no positive or no negative examples.
+            # Skip a class with no positive or no negative examples.
             if not 0 < one_hot[:, index].sum() < len(true_labels):
                 continue
             false_pos_rate, true_pos_rate, _ = roc_curve(one_hot[:, index], probabilities[:, index])
             auc = roc_auc_score(one_hot[:, index], probabilities[:, index])
             axis.plot(false_pos_rate, true_pos_rate, label=f"{name} (AUC {auc:.3f})")
 
-        # The dashed diagonal is what random guessing would score.
+        # Dashed diagonal: random guessing.
         axis.plot([0, 1], [0, 1], "k--", linewidth=1)
         axis.set(xlabel="False positive rate", ylabel="True positive rate", title=f"{title}: ROC curves")
         axis.legend(loc="lower right", frameon=False)
@@ -999,11 +968,9 @@ def plot_roc_curves(
 class BrainTumorClassifier:
     """Run the brain tumor classification workflow and keep its results.
 
-    Each method is one step of the workflow. The data of each step is stored
-    on the object, so the next step can use it:
-
+    Each method is one step, and each step keeps its results for the next:
     load_dataset -> split_dataset -> preprocess_images -> balance_training_set
-    -> train_model -> evaluate_model. The run method calls all of them in order.
+    -> train_model -> evaluate_model. The run method calls them in order.
 
     Attributes:
         data_dir: Folder that holds the four class folders.
@@ -1045,6 +1012,7 @@ class BrainTumorClassifier:
             >>> classifier = BrainTumorClassifier(Path("archive/mri"))
         """
         try:
+            # Check the inputs.
             if image_size < 32:
                 raise ValueError("Image size must be at least 32 pixels.")
             if fine_tune_epochs < 1:
@@ -1058,7 +1026,7 @@ class BrainTumorClassifier:
             self.fine_tune_epochs = fine_tune_epochs
             self.weights = weights
 
-            # Results of the steps, filled in as the workflow runs.
+            # Step results, filled in as the workflow runs.
             self.dataset = pd.DataFrame()
             self.images: dict[str, NDArray[np.uint8]] = {}
             self.labels: dict[str, NDArray[np.int64]] = {}
@@ -1068,13 +1036,13 @@ class BrainTumorClassifier:
             self.model: tf.keras.Model | None = None
             self.history: dict[str, list[float]] = {}
 
-            # One folder for the figures, one for the metric tables.
+            # Output folders.
             self.figure_dir = self.output_dir / "figures"
             self.metric_dir = self.output_dir / "metrics"
             self.model_path = self.output_dir / MODEL_FILE_NAME
             self.figure_dir.mkdir(parents=True, exist_ok=True)
             self.metric_dir.mkdir(parents=True, exist_ok=True)
-        except (ValueError, TypeError, OSError) as error:
+        except (ValueError, OSError) as error:
             logger.exception("Could not create the classifier.")
             raise BrainTumorClassifierError("Could not create the classifier.") from error
 
@@ -1095,27 +1063,24 @@ class BrainTumorClassifier:
         """
         logger.info("Loading the dataset from %s.", self.data_dir)
         try:
+            # Check the inputs.
             if not self.data_dir.is_dir():
                 raise FileNotFoundError(f"Dataset folder not found: {self.data_dir}")
 
             rows = []
             for label, folder in enumerate(CLASS_FOLDERS):
-                # Sort the files so that every run lists them in the same order.
+                # Sort the files, so every run lists them in the same order.
                 files = sorted(
                     path for path in (self.data_dir / folder).glob("*") if path.suffix.lower() in IMAGE_EXTENSIONS
                 )
                 if not files:
                     raise FileNotFoundError(f"No images found in {self.data_dir / folder}")
                 for path in files:
+                    scan_id, is_original = parse_image_name(path)
                     rows.append(
-                        {
-                            "path": str(path),
-                            "label": label,
-                            "class": CLASS_NAMES[label],
-                            "scan_id": get_scan_id(path),
-                            "is_original": is_original_image(path),
-                        }
-                    )
+                        {"path": str(path), "label": label, "class": CLASS_NAMES[label],
+                         "scan_id": scan_id, "is_original": is_original}
+                    )  # fmt: skip
 
             self.dataset = pd.DataFrame(rows)
             logger.info("Found %d images:\n%s", len(self.dataset), self.dataset["class"].value_counts().sort_index())
@@ -1127,9 +1092,8 @@ class BrainTumorClassifier:
     def split_dataset(self) -> pd.DataFrame:
         """Split the dataset 80/10/10 into training, validation and test sets.
 
-        Scans, not images, are split, stratified by class. All seven versions
-        of a scan land in the same set, so the model is never tested on a copy
-        of a scan it trained on, and every set keeps the class proportions.
+        Scans, not images, are split, stratified by class, so all seven versions
+        of a scan land in the same set.
 
         Returns:
             The dataset with a new column split: "train", "val" or "test".
@@ -1144,14 +1108,15 @@ class BrainTumorClassifier:
         """
         logger.info("Splitting the dataset 80/10/10 by scan.")
         try:
+            # Check the inputs.
             if self.dataset.empty:
                 raise ValueError("Load the dataset first.")
 
-            # One row per scan, with its class, so that scans are split, not images.
+            # One row per scan, so scans are split, not images.
             scans = self.dataset.groupby("scan_id")["label"].first()
             scan_ids, scan_labels = scans.index.to_numpy(), scans.to_numpy()
 
-            # First split off 20% of the scans, then cut that 20% in half.
+            # Split off 20% of the scans, then halve it into validation and test.
             holdout = VAL_FRACTION + TEST_FRACTION
             train_ids, rest_ids, _, rest_labels = train_test_split(
                 scan_ids, scan_labels, test_size=holdout, stratify=scan_labels, random_state=RANDOM_SEED
@@ -1168,7 +1133,7 @@ class BrainTumorClassifier:
             }
             self.dataset["split"] = self.dataset["scan_id"].map(split_of)
 
-            # Safety check: no scan may appear in more than one set.
+            # Stop if any scan is in two sets (data leakage).
             splits_per_scan = self.dataset.groupby("scan_id")["split"].nunique()
             if (splits_per_scan > 1).any():
                 raise ValueError("Data leakage: a scan appears in more than one set.")
@@ -1194,13 +1159,14 @@ class BrainTumorClassifier:
         """
         logger.info("Preprocessing %d images with OpenCV.", len(self.dataset))
         try:
+            # Check the inputs.
             if "split" not in self.dataset.columns:
                 raise ValueError("Split the dataset first.")
 
             start = time.perf_counter()
             for split in SPLIT_NAMES:
                 part = self.dataset[self.dataset["split"] == split]
-                # Stack the preprocessed images of this set into one array.
+                # Preprocess this set into one array.
                 self.images[split] = np.stack(
                     [preprocess_mri_image(Path(path), self.image_size) for path in part["path"]]
                 )
@@ -1228,6 +1194,7 @@ class BrainTumorClassifier:
         """
         logger.info("Balancing the training set with SMOTE.")
         try:
+            # Check the inputs.
             if "train" not in self.images:
                 raise ValueError("Preprocess the images first.")
 
@@ -1250,11 +1217,8 @@ class BrainTumorClassifier:
     def train_model(self) -> dict[str, list[float]]:
         """Train the CNN in two phases on the balanced training set.
 
-        Phase 1 trains only the new output layers, with the backbone frozen.
-        Phase 2 unfreezes the backbone (except its BatchNorm layers) and
-        fine-tunes everything with a smaller, slowly decreasing learning rate.
-        Early stopping watches the validation accuracy and keeps the best
-        epoch, which is saved to disk. The test set is not used here.
+        Phase 1 trains only the new output layers. Phase 2 fine-tunes the whole
+        network and keeps the epoch with the best validation accuracy.
 
         Returns:
             Accuracy and loss for every epoch, for training and validation.
@@ -1273,15 +1237,16 @@ class BrainTumorClassifier:
         from tensorflow import keras
 
         try:
+            # Check the inputs.
             if len(self.train_labels) == 0:
                 raise ValueError("Balance the training set first.")
 
-            # Fix every random seed, so that the run can be repeated.
+            # Fix the random seeds, so the run can be repeated.
             random.seed(RANDOM_SEED)
             np.random.seed(RANDOM_SEED)
             tf.random.set_seed(RANDOM_SEED)
 
-            # On a GPU, 16-bit math roughly halves the training time.
+            # Use 16-bit math on a GPU to train faster.
             if tf.config.list_physical_devices("GPU"):
                 keras.mixed_precision.set_global_policy("mixed_float16")
 
@@ -1290,7 +1255,7 @@ class BrainTumorClassifier:
             )
             val_data = make_tf_dataset(self.images["val"], self.labels["val"], PREDICTION_BATCH_SIZE)
             model, backbone = build_cnn_model(self.image_size, self.weights)
-            # Label smoothing stops the model from becoming overconfident.
+            # Label smoothing keeps the model from being overconfident.
             loss = keras.losses.CategoricalCrossentropy(label_smoothing=LABEL_SMOOTHING)
 
             # Phase 1: train only the new output layers.
@@ -1298,8 +1263,7 @@ class BrainTumorClassifier:
             model.compile(optimizer=keras.optimizers.Adam(HEAD_LEARNING_RATE), loss=loss, metrics=["accuracy"])
             phase_1 = model.fit(train_data, validation_data=val_data, epochs=HEAD_EPOCHS, verbose=2)
 
-            # Phase 2: fine-tune the whole network. Stop when validation accuracy
-            # has not improved for 8 epochs, and keep (and save) the best epoch.
+            # Phase 2: fine-tune everything; stop after 8 epochs without improvement.
             prepare_fine_tuning(model, backbone, loss, len(self.train_labels), self.fine_tune_epochs)
             callbacks = [
                 keras.callbacks.EarlyStopping(
@@ -1311,7 +1275,7 @@ class BrainTumorClassifier:
                 train_data, validation_data=val_data, epochs=self.fine_tune_epochs, callbacks=callbacks, verbose=2
             )
 
-            # Join the two phases into one history and save it.
+            # Join both phases into one history and save it.
             self.model = model
             self.history = {key: phase_1.history[key] + phase_2.history.get(key, []) for key in phase_1.history}
             self.save_training_results((time.perf_counter() - start) / 60)
@@ -1321,7 +1285,7 @@ class BrainTumorClassifier:
             raise BrainTumorClassifierError("Training failed.") from error
 
     def save_training_results(self, minutes: float) -> None:
-        """Save the training history, the training curves and a short summary.
+        """Save the training history and curves, and log a summary.
 
         Args:
             minutes: How long the training took.
@@ -1334,20 +1298,16 @@ class BrainTumorClassifier:
             >>> classifier.save_training_results(170.0)
         """
         try:
+            # Check the inputs.
             if not self.history:
                 raise ValueError("Train the model first.")
             best_epoch = int(np.argmax(self.history["val_accuracy"]))
             pd.DataFrame(self.history).rename_axis("epoch").to_csv(self.metric_dir / "training_history.csv")
             plot_training_history(self.history, HEAD_EPOCHS, self.figure_dir / "training_curves.png")
-            summary = {
-                "training_images_after_smote": len(self.train_labels),
-                "epochs_run": len(self.history["accuracy"]),
-                "best_epoch": best_epoch + 1,
-                "best_val_accuracy": float(self.history["val_accuracy"][best_epoch]),
-                "training_minutes": round(minutes, 1),
-            }
-            (self.metric_dir / "training_summary.json").write_text(json.dumps(summary, indent=2))
-            logger.info("Training took %.1f min. Best epoch: %d.", minutes, best_epoch + 1)
+            logger.info(
+                "Training took %.1f min, %d epochs. Best epoch: %d (validation accuracy %.4f).",
+                minutes, len(self.history["accuracy"]), best_epoch + 1, self.history["val_accuracy"][best_epoch],
+            )  # fmt: skip
         except (ValueError, KeyError, OSError) as error:
             logger.exception("Could not save the training results.")
             raise BrainTumorClassifierError("Could not save the training results.") from error
@@ -1370,6 +1330,7 @@ class BrainTumorClassifier:
             (2170, 4)
         """
         try:
+            # Check the inputs.
             if self.model is None:
                 raise ValueError("Train the model first.")
             dataset = make_tf_dataset(images, batch_size=PREDICTION_BATCH_SIZE).map(lambda batch, _: batch)
@@ -1381,9 +1342,8 @@ class BrainTumorClassifier:
     def evaluate_model(self) -> dict[str, dict[str, float | str]]:
         """Compute the classification metrics on the three sets and check the fit.
 
-        Metrics are reported twice: for the original scans only (the headline
-        numbers) and for all images including the augmented copies. The
-        synthetic SMOTE images are never scored.
+        Metrics are reported for the original scans only (the headline numbers)
+        and for all images including the augmented copies.
 
         Returns:
             The fit diagnosis for original scans and for all images.
@@ -1398,6 +1358,7 @@ class BrainTumorClassifier:
         """
         logger.info("Evaluating the model on the training, validation and test sets.")
         try:
+            # Check the inputs.
             if self.model is None or not self.images:
                 raise ValueError("Preprocess the images and train the model first.")
 
@@ -1407,11 +1368,12 @@ class BrainTumorClassifier:
                 labels = self.labels[split]
                 all_images = np.ones(len(labels), bool)
 
+                # Score the original scans only, and all images.
                 for subset, mask in (("original", self.is_original[split]), ("all", all_images)):
                     overall, per_class, confusion = compute_classification_metrics(labels[mask], probabilities[mask])
                     metrics[subset][split] = overall
 
-                    # Per-class table and figures for the test set, original scans, as in the paper.
+                    # Save the per-class table and charts for the test set (original scans).
                     if split == "test" and subset == "original":
                         per_class.to_csv(self.metric_dir / "test_per_class.csv")
                         title = "Test set, original scans"
@@ -1420,7 +1382,7 @@ class BrainTumorClassifier:
                             labels[mask], probabilities[mask], title, self.figure_dir / "test_roc_curves.png"
                         )
 
-            # Save the metric tables and apply the overfitting/underfitting rule.
+            # Save the metrics and apply the overfitting/underfitting rule.
             diagnosis = {}
             for subset, table in metrics.items():
                 frame = pd.DataFrame(table)
@@ -1430,7 +1392,6 @@ class BrainTumorClassifier:
                     table["train"]["accuracy"], table["val"]["accuracy"], table["test"]["accuracy"]
                 )
                 logger.info("Model fit, %s images: %s.", subset, diagnosis[subset]["verdict"])
-            (self.metric_dir / "fit_diagnosis.json").write_text(json.dumps(diagnosis, indent=2))
             return diagnosis
         except (ValueError, KeyError, OSError) as error:
             logger.exception("Evaluation failed.")
@@ -1450,27 +1411,17 @@ class BrainTumorClassifier:
             'good fit'
         """
         logger.info("Starting the brain tumor classification workflow.")
-        steps = (
-            self.load_dataset,
-            self.split_dataset,
-            self.preprocess_images,
-            self.balance_training_set,
-            self.train_model,
-        )
-        step_name = ""
+        steps = (self.load_dataset, self.split_dataset, self.preprocess_images,
+                 self.balance_training_set, self.train_model, self.evaluate_model)  # fmt: skip
         try:
-            # Run the steps in order; each one uses the results of the one before.
+            # Run the steps in order; the last one returns the fit diagnosis.
             for step in steps:
-                step_name = step.__name__
-                step()
-            step_name = "evaluate_model"
-            diagnosis = self.evaluate_model()
+                result = step()
         except BrainTumorClassifierError:
-            # The step already logged the details; record where the workflow stopped.
-            logger.error("The workflow stopped at the step %s.", step_name)
+            logger.error("The workflow stopped at %s.", step.__name__)
             raise
         logger.info("Workflow finished. Results are in %s.", self.output_dir)
-        return diagnosis
+        return result  # type: ignore[return-value]
 
 
 # ----------------------------------------------------------------------------
@@ -1518,7 +1469,7 @@ def main() -> int:
         classifier = BrainTumorClassifier(find_data_directory())
         classifier.run()
     except BrainTumorClassifierError as error:
-        # The failing function already logged the full details; give a one-line summary here.
+        # The failing function already logged the details.
         logger.error("The program stopped with an error: %s", error)
         return 1
     finally:

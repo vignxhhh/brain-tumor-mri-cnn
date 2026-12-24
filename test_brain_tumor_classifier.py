@@ -31,9 +31,8 @@ from brain_tumor_classifier import (
     diagnose_model_fit,
     find_data_directory,
     find_head_bounding_box,
-    get_scan_id,
-    is_original_image,
     make_tf_dataset,
+    parse_image_name,
     prepare_fine_tuning,
     preprocess_mri_image,
 )
@@ -91,25 +90,20 @@ def test_find_data_directory_raises_when_missing(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("file_name", "expected"),
+    ("file_name", "scan_id", "is_original"),
     [
-        ("P_100.jpg", "pituitary_tumor/P_100"),
-        ("P_100_HF_.jpg", "pituitary_tumor/P_100"),
-        ("P_100_br_.jpg", "pituitary_tumor/P_100"),
+        ("P_100.jpg", "pituitary_tumor/P_100", True),
+        ("P_100_HF_.jpg", "pituitary_tumor/P_100", False),
+        ("P_100_br_.jpg", "pituitary_tumor/P_100", False),
     ],
 )
-def test_get_scan_id_removes_suffix(file_name: str, expected: str) -> None:
-    assert get_scan_id(Path("pituitary_tumor") / file_name) == expected
+def test_parse_image_name(file_name: str, scan_id: str, is_original: bool) -> None:
+    assert parse_image_name(Path("pituitary_tumor") / file_name) == (scan_id, is_original)
 
 
-def test_get_scan_id_rejects_text() -> None:
+def test_parse_image_name_rejects_text() -> None:
     with pytest.raises(BrainTumorClassifierError):
-        get_scan_id("P_100.jpg")  # type: ignore[arg-type]
-
-
-def test_is_original_image() -> None:
-    assert is_original_image(Path("normal/N_1.jpg"))
-    assert not is_original_image(Path("normal/N_1_VF_.jpg"))
+        parse_image_name("P_100.jpg")  # type: ignore[arg-type]
 
 
 def test_find_head_bounding_box_finds_head() -> None:
