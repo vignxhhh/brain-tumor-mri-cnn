@@ -104,9 +104,9 @@ flowchart TB
 2. **Apply SMOTE to the training set only.** Validation and test sets must stay real, untouched data, because
    they stand in for new patients. Synthetic scans there would measure performance on data that does not exist.
 3. **Split by scan, not by image.** Every scan here also has 6 augmented copies. All seven images of a scan stay in
-   the same split, so no copy of a test scan is in training. (`validate_no_scan_leakage()` checks this.)
+   the same split, so no copy of a test scan is in training. (`split_dataset()` checks this.)
 
-`main()` runs the steps in exactly this order: split → preprocess → SMOTE (training only) → train → evaluate.
+`BrainTumorClassifier.run()` runs the steps in exactly this order: split → preprocess → SMOTE (training only) → train → evaluate.
 
 **Limitations of SMOTE on images:** pixel-wise blending of two scans can produce slightly "ghosted" images that are
 not anatomically real, and it ignores the spatial structure that a CNN relies on. It works well when the two scans

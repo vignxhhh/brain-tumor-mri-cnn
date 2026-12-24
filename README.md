@@ -49,7 +49,7 @@ The work follows the complete machine learning workflow on a public Kaggle datas
 The final model classifies **98.4% of the held-out test scans correctly (305 of 310)**, with perfect precision
 and recall on the normal class, and passes the over/underfitting check as a **good fit**.
 
-The whole pipeline is plain Python: one module, [`brain_tumor_classifier.py`](brain_tumor_classifier.py), plus its unit tests.
+The whole project is plain Python in two files: the program, [`brain_tumor_classifier.py`](brain_tumor_classifier.py), and its unit tests.
 
 ---
 
@@ -261,42 +261,51 @@ over-correct toward the minority class).
 
 ## ⚙️ How it works
 
-The whole pipeline lives in one module, [`brain_tumor_classifier.py`](brain_tumor_classifier.py), with its unit
-tests in [`test_brain_tumor_classifier.py`](test_brain_tumor_classifier.py). `main()` runs five steps in a fixed
-order; each step saves its results, so any step can be rerun on its own with `--steps`.
+The project is two files: [`brain_tumor_classifier.py`](brain_tumor_classifier.py), the program, and
+[`test_brain_tumor_classifier.py`](test_brain_tumor_classifier.py), its unit tests. The program combines
+object-oriented code and functions:
+
+- **Functions** do one independent task each, such as preprocessing one image (`preprocess_mri_image()`),
+  balancing the classes (`balance_with_smote()`) or computing the metrics (`compute_classification_metrics()`).
+- **The `BrainTumorClassifier` class** runs the workflow. Each method is one step, and the data of each step
+  is kept on the object for the next one. `run()` calls the steps in order, and `main()` creates the class and
+  calls `run()`.
 
 ```mermaid
 flowchart LR
-    A["<b>split</b><br/>stratified 80/10/10<br/>by scan"] --> B["<b>preprocess</b><br/>OpenCV pipeline<br/>→ arrays"] --> C["<b>smote</b><br/>SMOTE on<br/>training only"] --> D["<b>train</b><br/>EfficientNetB3<br/>fine-tuning"] --> E["<b>evaluate</b><br/>all metrics<br/>+ fit check"]
+    A["<b>load_dataset</b><br/>list images<br/>and scan IDs"] --> B["<b>split_dataset</b><br/>stratified 80/10/10<br/>by scan"] --> C["<b>preprocess_images</b><br/>OpenCV pipeline"] --> D["<b>balance_training_set</b><br/>SMOTE on<br/>training only"] --> E["<b>train_model</b><br/>EfficientNetB3<br/>fine-tuning"] --> F["<b>evaluate_model</b><br/>all metrics<br/>+ fit check"]
     classDef m fill:#1f6feb22,stroke:#1f6feb
-    class A,B,C,D,E m
+    class A,B,C,D,E,F m
 ```
 
-| Step | Main functions | What it does |
+| Method | Functions it uses | What it does |
 |:--|:--|:--|
-| `split` | `list_dataset_images()`, `split_dataset_by_scan()`, `validate_no_scan_leakage()` | Groups each scan with its 6 augmented copies, makes a stratified 80 / 10 / 10 split by scan, and stops with `DataLeakageError` if any scan is in two splits |
-| `preprocess` | `find_head_bounding_box()`, `preprocess_mri_image()` | OpenCV pipeline for every image, then one NumPy array per split |
-| `smote` | `balance_with_smote()` | SMOTE (imbalanced-learn) on the training array only |
-| `train` | `build_cnn_model()`, `train_cnn_model()` | EfficientNetB3 with a new 4-class head, two-phase training, early stopping on validation accuracy |
-| `evaluate` | `compute_classification_metrics()`, `diagnose_model_fit()` | Every metric on training, validation and test sets, figures, and the over/underfitting check |
+| `load_dataset()` | `get_scan_id()`, `is_original_image()` | Lists every image with its class, and links each scan to its 6 augmented copies |
+| `split_dataset()` | | Stratified 80 / 10 / 10 split by scan; stops with an error if any scan is in two sets |
+| `preprocess_images()` | `preprocess_mri_image()`, `find_head_bounding_box()` | OpenCV pipeline for every image, one array per set |
+| `balance_training_set()` | `balance_with_smote()`, `plot_class_balance()` | SMOTE on the training set only |
+| `train_model()` | `build_cnn_model()`, `make_tf_dataset()` | EfficientNetB3 with a new 4-class output layer, two-phase training, early stopping on validation accuracy |
+| `evaluate_model()` | `compute_classification_metrics()`, `diagnose_model_fit()` | Every metric on the training, validation and test sets, figures, and the over/underfitting check |
+| `load_model()`, `predict_image()` | `preprocess_mri_image()` | Load the saved model and classify a new MRI scan without retraining |
 
 ### Code quality
 
-The code follows a standard set of Python function practices:
+Every function and method follows the same standard:
 
 | Practice | How it is applied |
 |:--|:--|
-| Single responsibility | 40+ small functions, each named for the one task it does (`balance_with_smote()`, `diagnose_model_fit()`) |
+| Naming and single responsibility | Each function does one task and is named for it with a verb, e.g. `balance_with_smote()` |
 | Type annotations | Every parameter and return value; checked with **mypy** (no issues) |
-| Docstrings | Google style with `Args`, `Returns`, `Raises` and examples on every function |
-| Input validation | Bad inputs raise specific exceptions (`ValueError`, `FileNotFoundError`, `DatasetError`, `DataLeakageError`, `MissingArtifactError`) |
-| Logging | Python's `logging` module, configured once in `main()`; no `print()` |
-| Constants | Every setting and threshold is a named constant at the top of the module, or a command-line option |
-| Unit tests | 45 **pytest** tests: normal cases, boundary cases and expected errors |
+| Docstrings and comments | Google style with `Args`, `Returns`, `Raises` and `Examples`, plus comments explaining each block of code |
+| Input validation | Every function checks its inputs before it starts |
+| Error handling | Every function has its own `try/except` for the specific errors it can hit, logs the details and raises `BrainTumorClassifierError` with the original error attached |
+| Logging | Python's `logging` module, to the console and to `outputs/brain_tumor_classifier.log`; every message names the function that wrote it |
+| Constants | Every setting and threshold is a named constant at the top of the file |
+| Unit tests | 55 **pytest** tests: normal cases, boundary cases and expected errors |
 | Style | **Ruff** lint and formatting (PEP 8, PEP 257), settings in `pyproject.toml` |
 
 ```bash
-pytest            # 45 passed
+pytest            # 55 passed
 ruff check .      # All checks passed!
 mypy *.py         # Success: no issues found
 ```
@@ -435,10 +444,8 @@ cd brain-tumor-mri-cnn
 pip install -r requirements.txt
 
 # download the dataset from Kaggle and unzip it (the four class folders are found automatically)
-python brain_tumor_classifier.py                            # whole pipeline
-python brain_tumor_classifier.py --steps split preprocess   # or only some steps
-python brain_tumor_classifier.py --help                     # every option
-pytest                                                      # run the unit tests
+python brain_tumor_classifier.py    # run the whole workflow
+pytest                              # run the unit tests
 ```
 
 A GPU is strongly recommended: the full run takes about 3 hours on a T4. The SMOTE step works on the
@@ -456,8 +463,9 @@ full-resolution training images, so it needs plenty of RAM (a Kaggle GPU session
    import subprocess
 
    subprocess.run(
-       "pip install -q imbalanced-learn && git clone --depth 1 https://github.com/vignxhhh/brain-tumor-mri-cnn.git code"
-       " && python code/brain_tumor_classifier.py --output-dir /kaggle/working/outputs",
+       "cd /kaggle/working && pip install -q imbalanced-learn"
+       " && git clone --depth 1 https://github.com/vignxhhh/brain-tumor-mri-cnn.git code"
+       " && python code/brain_tumor_classifier.py",
        shell=True,
        check=True,
    )
@@ -474,19 +482,20 @@ full-resolution training images, so it needs plenty of RAM (a Kaggle GPU session
 
 ```
 outputs/
+├── brain_tumor_classifier.log        # log of the whole run, including any errors
 ├── split.csv                         # every image with its scan ID, class and split
-├── models/efficientnetb3_smote_best.keras
-├── figures/                          # confusion matrices, ROC/PR curves, training curves, SMOTE charts
+├── efficientnetb3_smote_best.keras   # the trained model
+├── figures/                          # confusion matrix, ROC curves, training curves, SMOTE charts
 └── metrics/
     ├── metrics_original.csv          # every metric for training / validation / test (original scans)
     ├── metrics_all.csv               # same, all images
-    ├── *_per_class_*.csv             # per-class metrics for each split
+    ├── *_per_class_*.csv             # per-class metrics for each set
     ├── fit_diagnosis.json            # over/underfitting check
     ├── training_history.csv
     └── training_summary.json
 ```
 
-The trained model (215 MB) is too large for GitHub; running the pipeline produces it.
+The trained model (215 MB) is too large for GitHub; running the program produces it.
 
 </details>
 
@@ -549,8 +558,8 @@ to transfer learning in v3 and v4.
 
 ```
 brain-tumor-mri-cnn/
-├── brain_tumor_classifier.py       # the whole pipeline: split → preprocess → SMOTE → train → evaluate
-├── test_brain_tumor_classifier.py  # 45 pytest unit tests
+├── brain_tumor_classifier.py       # the program: BrainTumorClassifier class + functions
+├── test_brain_tumor_classifier.py  # 55 pytest unit tests
 ├── pyproject.toml                  # Ruff, mypy and pytest settings
 ├── docs/
 │   └── class_imbalance_and_smote.md
