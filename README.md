@@ -457,7 +457,6 @@ full-resolution training images, so it needs plenty of RAM (about 30 GB).
 ```
 outputs/
 ├── brain_tumor_classifier.log        # log of the whole run: progress, training summary, fit verdict, errors
-├── split.csv                         # every image with its scan ID, class and split
 ├── efficientnetb3_smote_best.keras   # the trained model
 ├── figures/                          # confusion matrix, ROC curves, training curves, SMOTE charts
 └── metrics/

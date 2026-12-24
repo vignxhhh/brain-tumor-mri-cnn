@@ -306,6 +306,7 @@ def count_images_per_class(labels: NDArray[np.int64]) -> dict[str, int]:
         # Check the inputs.
         if np.ndim(labels) != 1:
             raise ValueError("Labels must be a 1D array.")
+        # Count the labels equal to each class number.
         return {name: int(np.sum(labels == index)) for index, name in enumerate(CLASS_NAMES)}
     except ValueError as error:
         logger.exception("Could not count the images per class.")
@@ -337,11 +338,6 @@ def balance_with_smote(
     Raises:
         BrainTumorClassifierError: If the shapes do not match or a class has
             too few images.
-
-    Examples:
-        >>> images, labels, is_synthetic = balance_with_smote(train_images, train_labels)
-        >>> set(count_images_per_class(labels).values())
-        {5110}
     """
     logger.info("Balancing %d training images with SMOTE.", len(labels))
     try:
@@ -453,9 +449,6 @@ def prepare_fine_tuning(
 
     Raises:
         BrainTumorClassifierError: If the sizes are invalid.
-
-    Examples:
-        >>> prepare_fine_tuning(model, backbone, loss, 20440, 30)
     """
     try:
         # Check the inputs.
@@ -503,9 +496,6 @@ def make_tf_dataset(
 
     Raises:
         BrainTumorClassifierError: If the inputs are invalid.
-
-    Examples:
-        >>> dataset = make_tf_dataset(val_images, val_labels)
     """
     try:
         # Check the inputs.
@@ -518,6 +508,7 @@ def make_tf_dataset(
 
         import tensorflow as tf
 
+        # Use dummy labels when only predictions are needed.
         label_array = labels if labels is not None else np.zeros(len(images), np.int64)
 
         def gather_batch(indices: NDArray[np.int64]) -> tuple[NDArray[np.float32], NDArray[np.int64]]:
@@ -568,6 +559,7 @@ def compute_per_class_metrics(
         # Check the inputs.
         if len(true_labels) != len(probabilities):
             raise ValueError("Labels and probabilities must have the same length.")
+        # The predicted class is the one with the highest probability.
         predictions = probabilities.argmax(axis=1)
         class_ids = np.arange(NUM_CLASSES)
 
@@ -592,6 +584,7 @@ def compute_per_class_metrics(
                 roc_auc[index] = roc_auc_score(one_hot[:, index], probabilities[:, index])
                 pr_auc[index] = average_precision_score(one_hot[:, index], probabilities[:, index])
 
+        # Collect the metrics into one table, one row per class.
         per_class = pd.DataFrame(
             {"precision": precision, "recall": recall, "specificity": specificity, "f1": f1,
              "roc_auc": roc_auc, "pr_auc": pr_auc, "support": support},
@@ -731,11 +724,9 @@ def save_figure(figure: Any, output_path: Path) -> None:
 
     Raises:
         BrainTumorClassifierError: If the file cannot be written.
-
-    Examples:
-        >>> save_figure(figure, Path("outputs/figures/example.png"))
     """
     try:
+        # Create the folder, save the figure and free its memory.
         output_path.parent.mkdir(parents=True, exist_ok=True)
         figure.tight_layout()
         figure.savefig(output_path, dpi=FIGURE_DPI)
@@ -756,11 +747,9 @@ def plot_class_balance(before: dict[str, int], after: dict[str, int], output_pat
 
     Raises:
         BrainTumorClassifierError: If the figure cannot be drawn or saved.
-
-    Examples:
-        >>> plot_class_balance(before, after, Path("outputs/figures/smote_class_balance.png"))
     """
     try:
+        # One bar chart.
         figure, axis = plt.subplots(figsize=(7.5, 4.2))
         positions = np.arange(len(before))
 
@@ -772,6 +761,7 @@ def plot_class_balance(before: dict[str, int], after: dict[str, int], output_pat
             bars = axis.bar(positions + offset, list(counts.values()), 0.4, label=label, color=color)
             axis.bar_label(bars, fmt="{:,.0f}", fontsize=8, padding=2)
 
+        # Axis labels and title.
         axis.set_xticks(positions, list(before))
         axis.set_ylabel("Training images")
         axis.set_ylim(0, max(after.values()) * 1.12)
@@ -798,11 +788,9 @@ def plot_synthetic_examples(
 
     Raises:
         BrainTumorClassifierError: If the figure cannot be drawn or saved.
-
-    Examples:
-        >>> plot_synthetic_examples(images, labels, is_synthetic, Path("outputs/figures/smote_examples.png"))
     """
     try:
+        # Positions of the synthetic images; skip the chart if there are none.
         synthetic = np.flatnonzero(is_synthetic)
         if synthetic.size == 0:
             logger.warning("There are no synthetic images to plot.")
@@ -833,11 +821,9 @@ def plot_training_history(history: dict[str, list[float]], head_epochs: int, out
     Raises:
         BrainTumorClassifierError: If a metric is missing or the figure
             cannot be saved.
-
-    Examples:
-        >>> plot_training_history(history, 5, Path("outputs/figures/training_curves.png"))
     """
     try:
+        # One panel for accuracy, one for loss.
         figure, axes = plt.subplots(1, 2, figsize=(12, 4))
         for axis, metric, title in zip(axes, ("accuracy", "loss"), ("Accuracy", "Loss"), strict=True):
             axis.plot(history[metric], label="Training")
@@ -863,11 +849,9 @@ def plot_confusion_matrix(confusion: NDArray[np.int64], title: str, output_path:
 
     Raises:
         BrainTumorClassifierError: If the figure cannot be drawn or saved.
-
-    Examples:
-        >>> plot_confusion_matrix(confusion, "Test set", Path("outputs/figures/test_confusion_matrix.png"))
     """
     try:
+        # Two side-by-side heatmaps.
         figure, axes = plt.subplots(1, 2, figsize=(14, 5.5))
         names = list(CLASS_NAMES)
 
@@ -903,11 +887,9 @@ def plot_roc_curves(
 
     Raises:
         BrainTumorClassifierError: If the figure cannot be drawn or saved.
-
-    Examples:
-        >>> plot_roc_curves(test_labels, probabilities, "Test set", Path("outputs/figures/test_roc_curves.png"))
     """
     try:
+        # One ROC curve per class.
         figure, axis = plt.subplots(figsize=(7, 5.5))
         one_hot = label_binarize(true_labels, classes=np.arange(NUM_CLASSES))
         for index, name in enumerate(CLASS_NAMES):
@@ -976,9 +958,6 @@ class BrainTumorClassifier:
         Raises:
             BrainTumorClassifierError: If a setting is invalid or a folder
                 cannot be created.
-
-        Examples:
-            >>> classifier = BrainTumorClassifier(Path("archive/mri"))
         """
         try:
             # Check the inputs.
@@ -989,6 +968,7 @@ class BrainTumorClassifier:
             if weights not in ("imagenet", "none"):
                 raise ValueError('Weights must be "imagenet" or "none".')
 
+            # Settings.
             self.data_dir = Path(data_dir)
             self.output_dir = Path(output_dir)
             self.image_size = image_size
@@ -1025,10 +1005,6 @@ class BrainTumorClassifier:
         Raises:
             BrainTumorClassifierError: If the dataset folder or a class folder
                 is missing or empty.
-
-        Examples:
-            >>> classifier.load_dataset().shape
-            (21672, 5)
         """
         logger.info("Loading the dataset from %s.", self.data_dir)
         try:
@@ -1036,6 +1012,7 @@ class BrainTumorClassifier:
             if not self.data_dir.is_dir():
                 raise FileNotFoundError(f"Dataset folder not found: {self.data_dir}")
 
+            # One row per image, class by class.
             rows = []
             for label, folder in enumerate(CLASS_FOLDERS):
                 # Sort the files, so every run lists them in the same order.
@@ -1051,6 +1028,7 @@ class BrainTumorClassifier:
                          "scan_id": scan_id, "is_original": is_original}
                     )  # fmt: skip
 
+            # Build the table and log the images per class.
             self.dataset = pd.DataFrame(rows)
             logger.info("Found %d images:\n%s", len(self.dataset), self.dataset["class"].value_counts().sort_index())
             return self.dataset
@@ -1070,10 +1048,6 @@ class BrainTumorClassifier:
         Raises:
             BrainTumorClassifierError: If the dataset is not loaded or a scan
                 ends up in two sets.
-
-        Examples:
-            >>> classifier.split_dataset()["split"].value_counts()["test"]
-            2170
         """
         logger.info("Splitting the dataset 80/10/10 by scan.")
         try:
@@ -1107,7 +1081,6 @@ class BrainTumorClassifier:
             if (splits_per_scan > 1).any():
                 raise ValueError("Data leakage: a scan appears in more than one set.")
 
-            self.dataset.to_csv(self.output_dir / "split.csv", index=False)
             logger.info("Images per class and set:\n%s", pd.crosstab(self.dataset["class"], self.dataset["split"]))
             return self.dataset
         except (ValueError, KeyError, OSError) as error:
@@ -1120,11 +1093,6 @@ class BrainTumorClassifier:
         Raises:
             BrainTumorClassifierError: If the dataset is not split or an image
                 cannot be preprocessed.
-
-        Examples:
-            >>> classifier.preprocess_images()
-            >>> classifier.images["test"].shape
-            (2170, 300, 300)
         """
         logger.info("Preprocessing %d images with OpenCV.", len(self.dataset))
         try:
@@ -1132,10 +1100,10 @@ class BrainTumorClassifier:
             if "split" not in self.dataset.columns:
                 raise ValueError("Split the dataset first.")
 
+            # Preprocess each set into one array, and time it.
             start = time.perf_counter()
             for split in SPLIT_NAMES:
                 part = self.dataset[self.dataset["split"] == split]
-                # Preprocess this set into one array.
                 self.images[split] = np.stack(
                     [preprocess_mri_image(Path(path), self.image_size) for path in part["path"]]
                 )
@@ -1155,11 +1123,6 @@ class BrainTumorClassifier:
         Raises:
             BrainTumorClassifierError: If the images are not preprocessed or
                 SMOTE fails.
-
-        Examples:
-            >>> classifier.balance_training_set()
-            >>> len(classifier.train_labels)
-            20440
         """
         logger.info("Balancing the training set with SMOTE.")
         try:
@@ -1167,12 +1130,14 @@ class BrainTumorClassifier:
             if "train" not in self.images:
                 raise ValueError("Preprocess the images first.")
 
+            # Count the classes, balance with SMOTE, and count again.
             before = count_images_per_class(self.labels["train"])
             self.train_images, self.train_labels, is_synthetic = balance_with_smote(
                 self.images["train"], self.labels["train"], seed=RANDOM_SEED
             )
             after = count_images_per_class(self.train_labels)
 
+            # Log and plot the class counts before and after SMOTE.
             for name in CLASS_NAMES:
                 logger.info("%-10s %5d -> %5d training images.", name, before[name], after[name])
             plot_class_balance(before, after, self.figure_dir / "smote_class_balance.png")
@@ -1195,11 +1160,6 @@ class BrainTumorClassifier:
         Raises:
             BrainTumorClassifierError: If the training set is not balanced or
                 training fails.
-
-        Examples:
-            >>> history = classifier.train_model()
-            >>> max(history["val_accuracy"])
-            0.9871
         """
         logger.info("Training the CNN on %d images.", len(self.train_labels))
         import tensorflow as tf
@@ -1219,13 +1179,15 @@ class BrainTumorClassifier:
             if tf.config.list_physical_devices("GPU"):
                 keras.mixed_precision.set_global_policy("mixed_float16")
 
+            # Training and validation batches, the model and the loss.
             train_data = make_tf_dataset(
                 self.train_images, self.train_labels, BATCH_SIZE, shuffle=True, seed=RANDOM_SEED
             )
             val_data = make_tf_dataset(self.images["val"], self.labels["val"], PREDICTION_BATCH_SIZE)
             model, backbone = build_cnn_model(self.image_size, self.weights)
-            # Label smoothing keeps the model from being overconfident.
-            loss = keras.losses.CategoricalCrossentropy(label_smoothing=LABEL_SMOOTHING)
+            loss = keras.losses.CategoricalCrossentropy(
+                label_smoothing=LABEL_SMOOTHING
+            )  # smoothing: less overconfident
 
             # Phase 1: train only the new output layers.
             start = time.perf_counter()
@@ -1262,14 +1224,12 @@ class BrainTumorClassifier:
         Raises:
             BrainTumorClassifierError: If there is no training history or a
                 file cannot be written.
-
-        Examples:
-            >>> classifier.save_training_results(170.0)
         """
         try:
             # Check the inputs.
             if not self.history:
                 raise ValueError("Train the model first.")
+            # Save the history table and curves, then log a summary.
             best_epoch = int(np.argmax(self.history["val_accuracy"]))
             pd.DataFrame(self.history).rename_axis("epoch").to_csv(self.metric_dir / "training_history.csv")
             plot_training_history(self.history, HEAD_EPOCHS, self.figure_dir / "training_curves.png")
@@ -1293,15 +1253,12 @@ class BrainTumorClassifier:
         Raises:
             BrainTumorClassifierError: If there is no trained model or the
                 images have the wrong shape.
-
-        Examples:
-            >>> classifier.predict_probabilities(classifier.images["test"]).shape
-            (2170, 4)
         """
         try:
             # Check the inputs.
             if self.model is None:
                 raise ValueError("Train the model first.")
+            # Feed the images in batches (without labels) and predict.
             dataset = make_tf_dataset(images, batch_size=PREDICTION_BATCH_SIZE).map(lambda batch, _: batch)
             return np.asarray(self.model.predict(dataset, verbose=0), dtype=np.float64)
         except ValueError as error:
@@ -1320,10 +1277,6 @@ class BrainTumorClassifier:
         Raises:
             BrainTumorClassifierError: If there is no trained model or the
                 metrics cannot be computed.
-
-        Examples:
-            >>> classifier.evaluate_model()["original"]["verdict"]
-            'good fit'
         """
         logger.info("Evaluating the model on the training, validation and test sets.")
         try:
@@ -1331,6 +1284,7 @@ class BrainTumorClassifier:
             if self.model is None or not self.images:
                 raise ValueError("Preprocess the images and train the model first.")
 
+            # Predict each set and compute its metrics.
             metrics: dict[str, dict[str, dict[str, float]]] = {"original": {}, "all": {}}
             for split in SPLIT_NAMES:
                 probabilities = self.predict_probabilities(self.images[split])
@@ -1374,16 +1328,13 @@ class BrainTumorClassifier:
 
         Raises:
             BrainTumorClassifierError: If any step fails.
-
-        Examples:
-            >>> BrainTumorClassifier(Path("archive/mri")).run()["original"]["verdict"]
-            'good fit'
         """
         logger.info("Starting the brain tumor classification workflow.")
+        # The six steps, in order.
         steps = (self.load_dataset, self.split_dataset, self.preprocess_images,
                  self.balance_training_set, self.train_model, self.evaluate_model)  # fmt: skip
         try:
-            # Run the steps in order; the last one returns the fit diagnosis.
+            # Run each step; the last one returns the fit diagnosis.
             for step in steps:
                 result = step()
         except BrainTumorClassifierError:
@@ -1406,11 +1357,9 @@ def configure_logging(log_file: Path) -> None:
 
     Raises:
         BrainTumorClassifierError: If the log file cannot be created.
-
-    Examples:
-        >>> configure_logging(Path("outputs/brain_tumor_classifier.log"))
     """
     try:
+        # Create the folder and send messages to the console and the file.
         log_file.parent.mkdir(parents=True, exist_ok=True)
         logging.basicConfig(
             level=logging.INFO,
@@ -1428,10 +1377,8 @@ def main() -> int:
 
     Returns:
         0 if the program finished, 1 if it stopped with an error.
-
-    Examples:
-        $ python brain_tumor_classifier.py
     """
+    # Set up logging, then run the workflow and time it.
     start = time.perf_counter()
     try:
         configure_logging(OUTPUT_DIR / LOG_FILE_NAME)
