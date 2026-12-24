@@ -29,7 +29,6 @@ from brain_tumor_classifier import (
     compute_per_class_metrics,
     count_images_per_class,
     diagnose_model_fit,
-    find_data_directory,
     find_head_bounding_box,
     make_tf_dataset,
     parse_image_name,
@@ -78,15 +77,6 @@ def classifier(data_dir: Path, tmp_path: Path) -> BrainTumorClassifier:
 # ----------------------------------------------------------------------------
 # Functions
 # ----------------------------------------------------------------------------
-
-
-def test_find_data_directory_finds_class_folders(data_dir: Path) -> None:
-    assert find_data_directory((str(data_dir.parent),)) == data_dir
-
-
-def test_find_data_directory_raises_when_missing(tmp_path: Path) -> None:
-    with pytest.raises(BrainTumorClassifierError):
-        find_data_directory((str(tmp_path),))
 
 
 @pytest.mark.parametrize(

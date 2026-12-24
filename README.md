@@ -433,47 +433,22 @@ The images are **not** included in this repository. Download them from Kaggle.
 
 ## 🚀 Run it yourself
 
-<details open>
-<summary><b>Option 1: Your own machine</b></summary>
-<br>
-
-```bash
-git clone https://github.com/vignxhhh/brain-tumor-mri-cnn.git
-cd brain-tumor-mri-cnn
-pip install -r requirements.txt
-
-# download the dataset from Kaggle and unzip it (the four class folders are found automatically)
-python brain_tumor_classifier.py    # run the whole workflow
-pytest                              # run the unit tests
-```
+1. Clone the repository and open the folder in VS Code:
+   ```bash
+   git clone https://github.com/vignxhhh/brain-tumor-mri-cnn.git
+   cd brain-tumor-mri-cnn
+   pip install -r requirements.txt
+   ```
+2. Download the [dataset](https://www.kaggle.com/datasets/babaraliuser/brain-mri-images-dataset) and unzip it
+   into this folder. It creates an `mri` folder with the four class folders.
+3. Run the program and the tests from the VS Code terminal:
+   ```bash
+   python brain_tumor_classifier.py    # run the whole workflow
+   pytest                              # run the unit tests
+   ```
 
 A GPU is strongly recommended: the full run takes about 3 hours on a T4. The SMOTE step works on the
-full-resolution training images, so it needs plenty of RAM (a Kaggle GPU session's memory was enough).
-
-</details>
-
-<details>
-<summary><b>Option 2: Kaggle (free GPU)</b></summary>
-<br>
-
-1. **Code → New Notebook**, then **File → Editor type → Script** (no notebook needed).
-2. Paste in this launcher:
-   ```python
-   import subprocess
-
-   subprocess.run(
-       "cd /kaggle/working && pip install -q imbalanced-learn"
-       " && git clone --depth 1 https://github.com/vignxhhh/brain-tumor-mri-cnn.git code"
-       " && python code/brain_tumor_classifier.py",
-       shell=True,
-       check=True,
-   )
-   ```
-3. **Add Input** → search *Brain MRI images dataset* (Babar Ali) → **+**.
-4. **Settings → Accelerator → GPU T4**, and **Internet On**.
-5. **Save Version → Save & Run All**. Results appear in the Output tab under `outputs/`.
-
-</details>
+full-resolution training images, so it needs plenty of RAM (about 30 GB).
 
 <details>
 <summary><b>Outputs</b></summary>

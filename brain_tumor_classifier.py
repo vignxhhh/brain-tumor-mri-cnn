@@ -23,6 +23,7 @@ The code has two parts:
   model between the steps.
 
 Usage:
+    Unzip the dataset into this folder (it creates the mri folder), then run:
     python brain_tumor_classifier.py
 """
 
@@ -77,7 +78,7 @@ CLASS_NAMES = ("glioma", "meningioma", "normal", "pituitary")
 NUM_CLASSES = len(CLASS_NAMES)
 SPLIT_NAMES = ("train", "val", "test")
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png")
-DATA_SEARCH_ROOTS = ("/kaggle/input", ".")
+DATA_DIR = Path("mri")  # the unzipped dataset: one folder per class
 
 # File-name endings of the six augmented copies of each scan (e.g. P_100_HF_.jpg).
 AUGMENTATION_SUFFIX = re.compile(r"_(BR|DA|HF|RO|SP|VF)_$", re.IGNORECASE)
@@ -146,38 +147,6 @@ class BrainTumorClassifierError(Exception):
 # ----------------------------------------------------------------------------
 # Functions
 # ----------------------------------------------------------------------------
-
-
-def find_data_directory(search_roots: tuple[str, ...] = DATA_SEARCH_ROOTS) -> Path:
-    """Find the folder that holds the four class folders.
-
-    Args:
-        search_roots: Folders to search, in order.
-
-    Returns:
-        The folder that contains the class folders.
-
-    Raises:
-        BrainTumorClassifierError: If no class folder is found.
-
-    Examples:
-        >>> find_data_directory(("archive",))
-        PosixPath('archive/mri')
-    """
-    logger.info("Searching for the dataset in %s.", ", ".join(search_roots))
-    try:
-        for root in search_roots:
-            # Search the root for the first class folder.
-            matches = [path for path in Path(root).rglob(CLASS_FOLDERS[0]) if path.is_dir()]
-            if matches:
-                # Use the shortest match: the dataset itself, not a nested copy.
-                data_dir = min(matches, key=lambda path: len(path.parts)).parent
-                logger.info("Found the dataset in %s.", data_dir)
-                return data_dir
-        raise FileNotFoundError(f"No '{CLASS_FOLDERS[0]}' folder found.")
-    except OSError as error:
-        logger.exception("Could not find the dataset.")
-        raise BrainTumorClassifierError("Could not find the dataset.") from error
 
 
 def parse_image_name(image_path: Path) -> tuple[str, bool]:
@@ -1466,7 +1435,7 @@ def main() -> int:
     start = time.perf_counter()
     try:
         configure_logging(OUTPUT_DIR / LOG_FILE_NAME)
-        classifier = BrainTumorClassifier(find_data_directory())
+        classifier = BrainTumorClassifier(DATA_DIR)
         classifier.run()
     except BrainTumorClassifierError as error:
         # The failing function already logged the details.
