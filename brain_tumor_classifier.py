@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import cv2
+import matplotlib
 import numpy as np
 import pandas as pd
 from imblearn.over_sampling import SMOTE
@@ -57,6 +58,10 @@ from sklearn.metrics import (
 )
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import label_binarize
+
+matplotlib.use("Agg")  # draw charts to files only; no screen needed
+import matplotlib.pyplot as plt  # noqa: E402
+import seaborn as sns  # noqa: E402
 
 if TYPE_CHECKING:
     import tensorflow as tf
@@ -792,8 +797,6 @@ def save_figure(figure: Any, output_path: Path) -> None:
         >>> save_figure(figure, Path("outputs/figures/example.png"))
     """
     try:
-        import matplotlib.pyplot as plt
-
         output_path.parent.mkdir(parents=True, exist_ok=True)
         figure.tight_layout()
         figure.savefig(output_path, dpi=FIGURE_DPI)
@@ -821,11 +824,6 @@ def plot_class_balance(before: dict[str, int], after: dict[str, int], output_pat
         >>> plot_class_balance(before, after, Path("outputs/figures/smote_class_balance.png"))
     """
     try:
-        import matplotlib
-
-        matplotlib.use("Agg")  # draw to files only, no screen needed
-        import matplotlib.pyplot as plt
-
         figure, axis = plt.subplots(figsize=(7.5, 4.2))
         positions = np.arange(len(before))
 
@@ -872,11 +870,6 @@ def plot_synthetic_examples(
             logger.warning("There are no synthetic images to plot.")
             return
 
-        import matplotlib
-
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-
         # Pick a few synthetic images at random, with a fixed seed.
         count = min(SYNTHETIC_EXAMPLES, synthetic.size)
         chosen = np.random.default_rng(RANDOM_SEED).choice(synthetic, size=count, replace=False)
@@ -907,11 +900,6 @@ def plot_training_history(history: dict[str, list[float]], head_epochs: int, out
         >>> plot_training_history(history, 5, Path("outputs/figures/training_curves.png"))
     """
     try:
-        import matplotlib
-
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-
         figure, axes = plt.subplots(1, 2, figsize=(12, 4))
         for axis, metric, title in zip(axes, ("accuracy", "loss"), ("Accuracy", "Loss"), strict=True):
             axis.plot(history[metric], label="Training")
@@ -942,12 +930,6 @@ def plot_confusion_matrix(confusion: NDArray[np.int64], title: str, output_path:
         >>> plot_confusion_matrix(confusion, "Test set", Path("outputs/figures/test_confusion_matrix.png"))
     """
     try:
-        import matplotlib
-
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-        import seaborn as sns
-
         figure, axes = plt.subplots(1, 2, figsize=(14, 5.5))
         names = list(CLASS_NAMES)
 
@@ -988,11 +970,6 @@ def plot_roc_curves(
         >>> plot_roc_curves(test_labels, probabilities, "Test set", Path("outputs/figures/test_roc_curves.png"))
     """
     try:
-        import matplotlib
-
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-
         figure, axis = plt.subplots(figsize=(7, 5.5))
         one_hot = label_binarize(true_labels, classes=np.arange(NUM_CLASSES))
         for index, name in enumerate(CLASS_NAMES):
