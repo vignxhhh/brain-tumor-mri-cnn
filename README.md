@@ -284,9 +284,8 @@ flowchart LR
 | `split_dataset()` | | Stratified 80 / 10 / 10 split by scan; stops with an error if any scan is in two sets |
 | `preprocess_images()` | `preprocess_mri_image()`, `find_head_bounding_box()` | OpenCV pipeline for every image, one array per set |
 | `balance_training_set()` | `balance_with_smote()`, `plot_class_balance()` | SMOTE on the training set only |
-| `train_model()` | `build_cnn_model()`, `make_tf_dataset()` | EfficientNetB3 with a new 4-class output layer, two-phase training, early stopping on validation accuracy |
-| `evaluate_model()` | `compute_classification_metrics()`, `diagnose_model_fit()` | Every metric on the training, validation and test sets, figures, and the over/underfitting check |
-| `load_model()`, `predict_image()` | `preprocess_mri_image()` | Load the saved model and classify a new MRI scan without retraining |
+| `train_model()` | `build_cnn_model()`, `prepare_fine_tuning()`, `make_tf_dataset()` | EfficientNetB3 with a new 4-class output layer, two-phase training, early stopping on validation accuracy |
+| `evaluate_model()` | `compute_classification_metrics()`, `compute_per_class_metrics()`, `diagnose_model_fit()` | Every metric on the training, validation and test sets, figures, and the over/underfitting check |
 
 ### Code quality
 
@@ -294,18 +293,18 @@ Every function and method follows the same standard:
 
 | Practice | How it is applied |
 |:--|:--|
-| Naming and single responsibility | Each function does one task and is named for it with a verb, e.g. `balance_with_smote()` |
+| Naming and single responsibility | Each function does one task and is named for it with a verb, e.g. `balance_with_smote()`; every function stays within 40 lines of code, 5 parameters and a complexity of 10 |
 | Type annotations | Every parameter and return value; checked with **mypy** (no issues) |
 | Docstrings and comments | Google style with `Args`, `Returns`, `Raises` and `Examples`, plus comments explaining each block of code |
 | Input validation | Every function checks its inputs before it starts |
 | Error handling | Every function has its own `try/except` for the specific errors it can hit, logs the details and raises `BrainTumorClassifierError` with the original error attached |
 | Logging | Python's `logging` module, to the console and to `outputs/brain_tumor_classifier.log`; every message names the function that wrote it |
 | Constants | Every setting and threshold is a named constant at the top of the file |
-| Unit tests | 55 **pytest** tests: normal cases, boundary cases and expected errors |
+| Unit tests | 57 **pytest** tests: normal cases, boundary cases and expected errors |
 | Style | **Ruff** lint and formatting (PEP 8, PEP 257), settings in `pyproject.toml` |
 
 ```bash
-pytest            # 55 passed
+pytest            # 57 passed
 ruff check .      # All checks passed!
 mypy *.py         # Success: no issues found
 ```
@@ -489,7 +488,7 @@ outputs/
 └── metrics/
     ├── metrics_original.csv          # every metric for training / validation / test (original scans)
     ├── metrics_all.csv               # same, all images
-    ├── *_per_class_*.csv             # per-class metrics for each set
+    ├── test_per_class.csv            # per-class metrics, test set, original scans
     ├── fit_diagnosis.json            # over/underfitting check
     ├── training_history.csv
     └── training_summary.json
@@ -559,7 +558,7 @@ to transfer learning in v3 and v4.
 ```
 brain-tumor-mri-cnn/
 ├── brain_tumor_classifier.py       # the program: BrainTumorClassifier class + functions
-├── test_brain_tumor_classifier.py  # 55 pytest unit tests
+├── test_brain_tumor_classifier.py  # 57 pytest unit tests
 ├── pyproject.toml                  # Ruff, mypy and pytest settings
 ├── docs/
 │   └── class_imbalance_and_smote.md

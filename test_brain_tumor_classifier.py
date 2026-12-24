@@ -26,6 +26,7 @@ from brain_tumor_classifier import (
     balance_with_smote,
     build_cnn_model,
     compute_classification_metrics,
+    compute_per_class_metrics,
     count_images_per_class,
     diagnose_model_fit,
     find_data_directory,
@@ -33,6 +34,7 @@ from brain_tumor_classifier import (
     get_scan_id,
     is_original_image,
     make_tf_dataset,
+    prepare_fine_tuning,
     preprocess_mri_image,
 )
 
@@ -227,6 +229,25 @@ def test_build_cnn_model_rejects_unknown_weights() -> None:
         build_cnn_model(SMALL_IMAGE_SIZE, weights="unknown")
 
 
+def test_prepare_fine_tuning_unfreezes_all_but_batchnorm() -> None:
+    from tensorflow import keras
+
+    model, backbone = build_cnn_model(SMALL_IMAGE_SIZE, weights="none")
+    prepare_fine_tuning(model, backbone, keras.losses.CategoricalCrossentropy(), 100, 2)
+    assert backbone.trainable
+    for layer in backbone.layers:
+        if isinstance(layer, keras.layers.BatchNormalization):
+            assert not layer.trainable
+
+
+def test_prepare_fine_tuning_rejects_zero_epochs() -> None:
+    from tensorflow import keras
+
+    model, backbone = build_cnn_model(SMALL_IMAGE_SIZE, weights="none")
+    with pytest.raises(BrainTumorClassifierError):
+        prepare_fine_tuning(model, backbone, keras.losses.CategoricalCrossentropy(), 100, 0)
+
+
 def test_make_tf_dataset_batches_and_scales() -> None:
     images = np.full((5, 8, 8), 255, np.uint8)
     batch, labels = next(iter(make_tf_dataset(images, np.arange(5) % 4, batch_size=4)))
@@ -257,6 +278,20 @@ def test_compute_classification_metrics_known_example() -> None:
     assert per_class.loc["pituitary", "recall"] == 0.0
     assert confusion[3, 2] == 1
     assert list(per_class.index) == list(CLASS_NAMES)
+
+
+def test_compute_per_class_metrics_specificity() -> None:
+    # Class 0 is predicted for one class-1 image: one false positive for class 0.
+    labels = np.array([0, 1, 1, 2, 3])
+    per_class, confusion = compute_per_class_metrics(labels, np.eye(4)[[0, 0, 1, 2, 3]])
+    assert per_class.loc["glioma", "specificity"] == pytest.approx(3 / 4)
+    assert per_class.loc["meningioma", "recall"] == pytest.approx(0.5)
+    assert confusion.sum() == len(labels)
+
+
+def test_compute_per_class_metrics_rejects_mismatch() -> None:
+    with pytest.raises(BrainTumorClassifierError):
+        compute_per_class_metrics(np.arange(3), np.eye(4))
 
 
 def test_compute_classification_metrics_perfect_predictions() -> None:
@@ -305,7 +340,7 @@ def test_diagnose_model_fit_invalid_input(accuracy: float, tolerance: float) -> 
 
 @pytest.mark.parametrize(
     "settings",
-    [{"image_size": 8}, {"head_epochs": 0}, {"fine_tune_epochs": 0}, {"weights": "random"}],
+    [{"image_size": 8}, {"fine_tune_epochs": 0}, {"weights": "random"}],
 )
 def test_classifier_rejects_invalid_settings(data_dir: Path, tmp_path: Path, settings: dict[str, object]) -> None:
     with pytest.raises(BrainTumorClassifierError):
@@ -381,18 +416,12 @@ def test_evaluate_model_needs_model(classifier: BrainTumorClassifier) -> None:
         classifier.evaluate_model()
 
 
-def test_load_model_missing_file(classifier: BrainTumorClassifier) -> None:
+def test_save_training_results_needs_history(classifier: BrainTumorClassifier) -> None:
     with pytest.raises(BrainTumorClassifierError):
-        classifier.load_model()
+        classifier.save_training_results(1.0)
 
 
-def test_predict_image_needs_model(classifier: BrainTumorClassifier, data_dir: Path) -> None:
+def test_run_stops_at_failing_step(tmp_path: Path) -> None:
+    classifier = BrainTumorClassifier(tmp_path / "missing", output_dir=tmp_path / "outputs")
     with pytest.raises(BrainTumorClassifierError):
-        classifier.predict_image(data_dir / "normal" / "S_0.jpg")
-
-
-def test_predict_image_returns_class_and_probability(classifier: BrainTumorClassifier, data_dir: Path) -> None:
-    classifier.model, _ = build_cnn_model(SMALL_IMAGE_SIZE, weights="none")
-    name, probability = classifier.predict_image(data_dir / "normal" / "S_0.jpg")
-    assert name in CLASS_NAMES
-    assert 0.0 <= probability <= 1.0
+        classifier.run()
