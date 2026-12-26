@@ -295,7 +295,7 @@ Every function and method follows the same standard:
 |:--|:--|
 | Naming and single responsibility | Each function does one task and is named for it with a verb, e.g. `balance_with_smote()`; every function stays within 40 lines of code, 5 parameters and a complexity of 10 |
 | Type annotations | Every parameter and return value; checked with **mypy** (no issues) |
-| Docstrings and comments | Google style with `Args`, `Returns`, `Raises` and `Examples`, plus a one-line comment above each block of code saying what it does |
+| Docstrings and comments | Short Google-style docstrings with `Args`, `Returns` and `Raises`, plus a one-line comment above each block of code saying what it does |
 | Input validation | Every function checks its inputs before it starts |
 | Error handling | Every function has its own `try/except` for the specific errors it can hit, logs the details and raises `BrainTumorClassifierError` with the original error attached |
 | Logging | Python's `logging` module, to the console and to `outputs/brain_tumor_classifier.log`; every message names the function that wrote it |
