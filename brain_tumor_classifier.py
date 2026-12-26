@@ -158,15 +158,11 @@ def parse_image_name(image_path: Path) -> tuple[str, bool]:
         image_path: Path of one image inside its class folder.
 
     Returns:
-        The scan ID (class folder and file name without the augmentation
-        suffix), and True if the image is an original scan.
+        The scan ID (class folder and file name without the augmentation suffix), and True if the image is an
+        original scan.
 
     Raises:
         BrainTumorClassifierError: If image_path is not a Path.
-
-    Examples:
-        >>> parse_image_name(Path("pituitary_tumor/P_100_HF_.jpg"))
-        ('pituitary_tumor/P_100', False)
     """
     try:
         # Remove the augmentation suffix, if there is one.
@@ -180,22 +176,17 @@ def parse_image_name(image_path: Path) -> tuple[str, bool]:
 def find_head_bounding_box(gray_image: NDArray[np.uint8]) -> tuple[int, int, int, int] | None:
     """Locate the head in a grayscale MRI scan.
 
-    Pixels clearly brighter than the image border form a mask, and the
-    largest shape in the mask is taken as the head.
+    Pixels clearly brighter than the image border form a mask, and the largest shape in the mask is taken as the
+    head.
 
     Args:
         gray_image: Grayscale image as a 2D uint8 array.
 
     Returns:
-        The head's bounding box as (x, y, width, height), or None if no clear
-        head shape is found.
+        The head's bounding box as (x, y, width, height), or None if no clear head shape is found.
 
     Raises:
         BrainTumorClassifierError: If the image is not a 2D uint8 array.
-
-    Examples:
-        >>> find_head_bounding_box(np.zeros((100, 100), np.uint8)) is None
-        True
     """
     try:
         # Check the inputs.
@@ -234,8 +225,7 @@ def find_head_bounding_box(gray_image: NDArray[np.uint8]) -> tuple[int, int, int
 def preprocess_mri_image(image_path: Path, image_size: int = IMAGE_SIZE) -> NDArray[np.uint8]:
     """Apply the OpenCV preprocessing to one MRI image.
 
-    Steps: read in grayscale, remove noise, crop to the head, enhance the
-    contrast (CLAHE) and resize.
+    Steps: read in grayscale, remove noise, crop to the head, enhance the contrast (CLAHE) and resize.
 
     Args:
         image_path: Path of the image file.
@@ -245,12 +235,7 @@ def preprocess_mri_image(image_path: Path, image_size: int = IMAGE_SIZE) -> NDAr
         The preprocessed image, shape (image_size, image_size), dtype uint8.
 
     Raises:
-        BrainTumorClassifierError: If the file is missing, cannot be read, or
-            image_size is too small.
-
-    Examples:
-        >>> preprocess_mri_image(Path("archive/mri/normal/N_1.jpg")).shape
-        (300, 300)
+        BrainTumorClassifierError: If the file is missing, cannot be read, or image_size is too small.
     """
     try:
         # Check the inputs.
@@ -297,10 +282,6 @@ def count_images_per_class(labels: NDArray[np.int64]) -> dict[str, int]:
 
     Raises:
         BrainTumorClassifierError: If labels is not a 1D array.
-
-    Examples:
-        >>> count_images_per_class(np.array([0, 0, 2]))
-        {'glioma': 2, 'meningioma': 0, 'normal': 1, 'pituitary': 0}
     """
     try:
         # Check the inputs.
@@ -321,9 +302,8 @@ def balance_with_smote(
 ) -> tuple[NDArray[np.uint8], NDArray[np.int64], NDArray[np.bool_]]:
     """Balance the classes of the training set with SMOTE.
 
-    SMOTE creates new images for the smaller classes by blending an image with
-    one of its nearest neighbors of the same class, until every class matches
-    the largest one. Use it on the training set only, after the split.
+    SMOTE creates new images for the smaller classes by blending an image with one of its nearest neighbors of
+    the same class, until every class matches the largest one. Use it on the training set only, after the split.
 
     Args:
         images: Training images, shape (n, size, size), dtype uint8.
@@ -332,12 +312,10 @@ def balance_with_smote(
         seed: Random seed.
 
     Returns:
-        The balanced images and labels, and a mask that is True for the
-        synthetic images. The original images come first, unchanged.
+        The balanced images and labels, and a mask that is True for the synthetic images.
 
     Raises:
-        BrainTumorClassifierError: If the shapes do not match or a class has
-            too few images.
+        BrainTumorClassifierError: If the shapes do not match or a class has too few images.
     """
     logger.info("Balancing %d training images with SMOTE.", len(labels))
     try:
@@ -370,8 +348,8 @@ def balance_with_smote(
 def build_cnn_model(image_size: int = IMAGE_SIZE, weights: str = WEIGHTS) -> tuple[tf.keras.Model, tf.keras.Model]:
     """Build the EfficientNetB3 CNN with a new four-class output layer.
 
-    Layers: input, random augmentation, EfficientNetB3 backbone, pooling,
-    dropout and a softmax output with one probability per class.
+    Layers: input, random augmentation, EfficientNetB3 backbone, pooling, dropout and a softmax output with one
+    probability per class.
 
     Args:
         image_size: Side length of the input images in pixels.
@@ -381,13 +359,7 @@ def build_cnn_model(image_size: int = IMAGE_SIZE, weights: str = WEIGHTS) -> tup
         The full model and its backbone. The backbone starts frozen.
 
     Raises:
-        BrainTumorClassifierError: If the settings are invalid or the model
-            cannot be built.
-
-    Examples:
-        >>> model, backbone = build_cnn_model(weights="none")
-        >>> model.output_shape
-        (None, 4)
+        BrainTumorClassifierError: If the settings are invalid or the model cannot be built.
     """
     logger.info("Building the EfficientNetB3 model (%s weights).", weights)
     try:
@@ -437,8 +409,7 @@ def prepare_fine_tuning(
 ) -> None:
     """Unfreeze the backbone and set up the optimizer for fine-tuning (phase 2).
 
-    The BatchNorm layers stay frozen, and the learning rate falls smoothly from
-    1e-4 to 2% of it (cosine decay).
+    The BatchNorm layers stay frozen, and the learning rate falls smoothly from 1e-4 to 2% of it (cosine decay).
 
     Args:
         model: The model trained in phase 1.
@@ -544,16 +515,11 @@ def compute_per_class_metrics(
         probabilities: Predicted probabilities, shape (n, 4), each row summing to 1.
 
     Returns:
-        A table with one row per class, and the confusion matrix (rows are
-        true classes, columns predicted classes).
+        A table with one row per class, and the confusion matrix (rows are true classes, columns predicted
+        classes).
 
     Raises:
         BrainTumorClassifierError: If the inputs do not match.
-
-    Examples:
-        >>> per_class, confusion = compute_per_class_metrics(np.arange(4), np.eye(4))
-        >>> per_class.loc["glioma", "recall"]
-        1.0
     """
     try:
         # Check the inputs.
@@ -606,16 +572,10 @@ def compute_classification_metrics(
         probabilities: Predicted probabilities, shape (n, 4).
 
     Returns:
-        A dictionary of overall metrics, the table of per-class metrics and
-        the confusion matrix.
+        A dictionary of overall metrics, the table of per-class metrics and the confusion matrix.
 
     Raises:
         BrainTumorClassifierError: If the inputs are empty or do not match.
-
-    Examples:
-        >>> overall, per_class, confusion = compute_classification_metrics(np.arange(4), np.eye(4))
-        >>> overall["accuracy"]
-        1.0
     """
     try:
         # Check the inputs.
@@ -667,9 +627,8 @@ def diagnose_model_fit(
 ) -> dict[str, float | str]:
     """Decide whether the model is overfitted, underfitted or a good fit.
 
-    Rule: test accuracy below validation accuracy means overfitted, test
-    accuracy above validation accuracy means underfitted. A gap within the
-    tolerance counts as a good fit.
+    Rule: test accuracy below validation accuracy means overfitted, test accuracy above validation accuracy
+    means underfitted.
 
     Args:
         train_accuracy: Accuracy on the training set.
@@ -681,12 +640,7 @@ def diagnose_model_fit(
         The three accuracies, the test-minus-validation gap and the verdict.
 
     Raises:
-        BrainTumorClassifierError: If an accuracy is outside 0-1 or the
-            tolerance is negative.
-
-    Examples:
-        >>> diagnose_model_fit(0.99, 0.9871, 0.9839)["verdict"]
-        'good fit'
+        BrainTumorClassifierError: If an accuracy is outside 0-1 or the tolerance is negative.
     """
     try:
         # Check the inputs.
@@ -819,8 +773,7 @@ def plot_training_history(history: dict[str, list[float]], head_epochs: int, out
         output_path: Destination PNG file.
 
     Raises:
-        BrainTumorClassifierError: If a metric is missing or the figure
-            cannot be saved.
+        BrainTumorClassifierError: If a metric is missing or the figure cannot be saved.
     """
     try:
         # One panel for accuracy, one for loss.
@@ -919,9 +872,8 @@ def plot_roc_curves(
 class BrainTumorClassifier:
     """Run the brain tumor classification workflow and keep its results.
 
-    Each method is one step, and each step keeps its results for the next:
-    load_dataset -> split_dataset -> preprocess_images -> balance_training_set
-    -> train_model -> evaluate_model. The run method calls them in order.
+    Each method is one step, and each step keeps its results for the next: load_dataset -> split_dataset ->
+    preprocess_images -> balance_training_set -> train_model -> evaluate_model.
 
     Attributes:
         data_dir: Folder that holds the four class folders.
@@ -929,8 +881,7 @@ class BrainTumorClassifier:
         image_size: Side length of the preprocessed images in pixels.
         fine_tune_epochs: Maximum training epochs of fine-tuning (phase 2).
         weights: "imagenet" for pretrained weights, or "none" for random ones.
-        dataset: One row per image after load_dataset, with its split after
-            split_dataset.
+        dataset: One row per image after load_dataset, with its split after split_dataset.
         images, labels, is_original: Preprocessed arrays for each split.
         train_images, train_labels: The training set balanced by SMOTE.
         model: The trained CNN.
@@ -956,8 +907,7 @@ class BrainTumorClassifier:
             weights: "imagenet" for pretrained weights, or "none".
 
         Raises:
-            BrainTumorClassifierError: If a setting is invalid or a folder
-                cannot be created.
+            BrainTumorClassifierError: If a setting is invalid or a folder cannot be created.
         """
         try:
             # Check the inputs.
@@ -999,12 +949,10 @@ class BrainTumorClassifier:
         """List every image with its class, scan ID and original-scan flag.
 
         Returns:
-            One row per image with columns path, label, class, scan_id and
-            is_original.
+            One row per image with columns path, label, class, scan_id and is_original.
 
         Raises:
-            BrainTumorClassifierError: If the dataset folder or a class folder
-                is missing or empty.
+            BrainTumorClassifierError: If the dataset folder or a class folder is missing or empty.
         """
         logger.info("Loading the dataset from %s.", self.data_dir)
         try:
@@ -1039,15 +987,13 @@ class BrainTumorClassifier:
     def split_dataset(self) -> pd.DataFrame:
         """Split the dataset 80/10/10 into training, validation and test sets.
 
-        Scans, not images, are split, stratified by class, so all seven versions
-        of a scan land in the same set.
+        Scans, not images, are split, stratified by class, so all seven versions of a scan land in the same set.
 
         Returns:
             The dataset with a new column split: "train", "val" or "test".
 
         Raises:
-            BrainTumorClassifierError: If the dataset is not loaded or a scan
-                ends up in two sets.
+            BrainTumorClassifierError: If the dataset is not loaded or a scan ends up in two sets.
         """
         logger.info("Splitting the dataset 80/10/10 by scan.")
         try:
@@ -1091,8 +1037,7 @@ class BrainTumorClassifier:
         """Preprocess every image with OpenCV and store one array per set.
 
         Raises:
-            BrainTumorClassifierError: If the dataset is not split or an image
-                cannot be preprocessed.
+            BrainTumorClassifierError: If the dataset is not split or an image cannot be preprocessed.
         """
         logger.info("Preprocessing %d images with OpenCV.", len(self.dataset))
         try:
@@ -1121,8 +1066,7 @@ class BrainTumorClassifier:
         The validation and test sets are not changed, so they stay real scans.
 
         Raises:
-            BrainTumorClassifierError: If the images are not preprocessed or
-                SMOTE fails.
+            BrainTumorClassifierError: If the images are not preprocessed or SMOTE fails.
         """
         logger.info("Balancing the training set with SMOTE.")
         try:
@@ -1151,15 +1095,13 @@ class BrainTumorClassifier:
     def train_model(self) -> dict[str, list[float]]:
         """Train the CNN in two phases on the balanced training set.
 
-        Phase 1 trains only the new output layers. Phase 2 fine-tunes the whole
-        network and keeps the epoch with the best validation accuracy.
+        Phase 1 trains only the new output layers.
 
         Returns:
             Accuracy and loss for every epoch, for training and validation.
 
         Raises:
-            BrainTumorClassifierError: If the training set is not balanced or
-                training fails.
+            BrainTumorClassifierError: If the training set is not balanced or training fails.
         """
         logger.info("Training the CNN on %d images.", len(self.train_labels))
         import tensorflow as tf
@@ -1222,8 +1164,7 @@ class BrainTumorClassifier:
             minutes: How long the training took.
 
         Raises:
-            BrainTumorClassifierError: If there is no training history or a
-                file cannot be written.
+            BrainTumorClassifierError: If there is no training history or a file cannot be written.
         """
         try:
             # Check the inputs.
@@ -1251,8 +1192,7 @@ class BrainTumorClassifier:
             Probabilities, shape (n, 4), in the same order as the images.
 
         Raises:
-            BrainTumorClassifierError: If there is no trained model or the
-                images have the wrong shape.
+            BrainTumorClassifierError: If there is no trained model or the images have the wrong shape.
         """
         try:
             # Check the inputs.
@@ -1268,15 +1208,14 @@ class BrainTumorClassifier:
     def evaluate_model(self) -> dict[str, dict[str, float | str]]:
         """Compute the classification metrics on the three sets and check the fit.
 
-        Metrics are reported for the original scans only (the headline numbers)
-        and for all images including the augmented copies.
+        Metrics are reported for the original scans only (the headline numbers) and for all images including the
+        augmented copies.
 
         Returns:
             The fit diagnosis for original scans and for all images.
 
         Raises:
-            BrainTumorClassifierError: If there is no trained model or the
-                metrics cannot be computed.
+            BrainTumorClassifierError: If there is no trained model or the metrics cannot be computed.
         """
         logger.info("Evaluating the model on the training, validation and test sets.")
         try:
