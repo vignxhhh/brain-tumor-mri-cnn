@@ -300,11 +300,11 @@ Every function and method follows the same standard:
 | Error handling | Every function has its own `try/except` for the specific errors it can hit, logs the details and raises `BrainTumorClassifierError` with the original error attached |
 | Logging | Python's `logging` module, to the console and to `outputs/brain_tumor_classifier.log`; every message names the function that wrote it |
 | Constants | Every setting and threshold is a named constant at the top of the file |
-| Unit tests | 56 **pytest** tests: normal cases, boundary cases and expected errors |
+| Unit tests | 57 **pytest** tests: normal cases, boundary cases and expected errors |
 | Style | **Ruff** lint and formatting (PEP 8, PEP 257), settings in `pyproject.toml` |
 
 ```bash
-pytest            # 56 passed
+pytest            # 57 passed
 ruff check .      # All checks passed!
 mypy *.py         # Success: no issues found
 ```
@@ -530,7 +530,7 @@ to transfer learning in v3 and v4.
 ```
 brain-tumor-mri-cnn/
 ├── brain_tumor_classifier.py       # the program: BrainTumorClassifier class + functions
-├── test_brain_tumor_classifier.py  # 56 pytest unit tests
+├── test_brain_tumor_classifier.py  # 57 pytest unit tests
 ├── pyproject.toml                  # Ruff, mypy and pytest settings
 ├── docs/
 │   └── class_imbalance_and_smote.md
