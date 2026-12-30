@@ -27,6 +27,8 @@ Usage:
     python brain_tumor_classifier.py
 """
 
+# Imports: Python's built-in modules first, then installed libraries, each group sorted alphabetically.
+
 from __future__ import annotations
 
 import logging
@@ -66,6 +68,7 @@ import seaborn as sns  # noqa: E402
 if TYPE_CHECKING:
     import tensorflow as tf
 
+# The program's logger, which every function uses to write its messages.
 logger = logging.getLogger(__name__)
 
 # ----------------------------------------------------------------------------
@@ -287,6 +290,7 @@ def count_images_per_class(labels: NDArray[np.int64]) -> dict[str, int]:
         # Check the inputs.
         if np.ndim(labels) != 1:
             raise ValueError("Labels must be a 1D array.")
+
         # Count the labels equal to each class number.
         return {name: int(np.sum(labels == index)) for index, name in enumerate(CLASS_NAMES)}
     except ValueError as error:
@@ -425,6 +429,7 @@ def prepare_fine_tuning(
         # Check the inputs.
         if training_size < 1 or epochs < 1:
             raise ValueError("Training size and epochs must be positive.")
+
         from tensorflow import keras
 
         # Unfreeze the backbone, except its BatchNorm layers.
@@ -525,6 +530,7 @@ def compute_per_class_metrics(
         # Check the inputs.
         if len(true_labels) != len(probabilities):
             raise ValueError("Labels and probabilities must have the same length.")
+
         # The predicted class is the one with the highest probability.
         predictions = probabilities.argmax(axis=1)
         class_ids = np.arange(NUM_CLASSES)
@@ -703,7 +709,7 @@ def plot_class_balance(before: dict[str, int], after: dict[str, int], output_pat
         BrainTumorClassifierError: If the figure cannot be drawn or saved.
     """
     try:
-        # One bar chart.
+        # Set up the chart.
         figure, axis = plt.subplots(figsize=(7.5, 4.2))
         positions = np.arange(len(before))
 
@@ -720,6 +726,7 @@ def plot_class_balance(before: dict[str, int], after: dict[str, int], output_pat
         axis.set_ylabel("Training images")
         axis.set_ylim(0, max(after.values()) * 1.12)
         axis.set_title("Training images per class before and after SMOTE", pad=30)
+
         # Legend above the bars, so it never covers them.
         axis.legend(frameon=False, ncol=2, loc="lower center", bbox_to_anchor=(0.5, 1.0))
         axis.spines[["top", "right"]].set_visible(False)
@@ -918,7 +925,7 @@ class BrainTumorClassifier:
             if weights not in ("imagenet", "none"):
                 raise ValueError('Weights must be "imagenet" or "none".')
 
-            # Settings.
+            # Store the settings.
             self.data_dir = Path(data_dir)
             self.output_dir = Path(output_dir)
             self.image_size = image_size
@@ -935,7 +942,7 @@ class BrainTumorClassifier:
             self.model: tf.keras.Model | None = None
             self.history: dict[str, list[float]] = {}
 
-            # Output folders.
+            # Create the output folders.
             self.figure_dir = self.output_dir / "figures"
             self.metric_dir = self.output_dir / "metrics"
             self.model_path = self.output_dir / MODEL_FILE_NAME
@@ -1095,7 +1102,8 @@ class BrainTumorClassifier:
     def train_model(self) -> dict[str, list[float]]:
         """Train the CNN in two phases on the balanced training set.
 
-        Phase 1 trains only the new output layers.
+        Phase 1 trains only the new output layers. Phase 2 fine-tunes the whole network and keeps the epoch with
+        the best validation accuracy.
 
         Returns:
             Accuracy and loss for every epoch, for training and validation.
@@ -1127,9 +1135,8 @@ class BrainTumorClassifier:
             )
             val_data = make_tf_dataset(self.images["val"], self.labels["val"], PREDICTION_BATCH_SIZE)
             model, backbone = build_cnn_model(self.image_size, self.weights)
-            loss = keras.losses.CategoricalCrossentropy(
-                label_smoothing=LABEL_SMOOTHING
-            )  # smoothing: less overconfident
+            # Label smoothing keeps the model from being overconfident.
+            loss = keras.losses.CategoricalCrossentropy(label_smoothing=LABEL_SMOOTHING)
 
             # Phase 1: train only the new output layers.
             start = time.perf_counter()
@@ -1170,6 +1177,7 @@ class BrainTumorClassifier:
             # Check the inputs.
             if not self.history:
                 raise ValueError("Train the model first.")
+
             # Save the history table and curves, then log a summary.
             best_epoch = int(np.argmax(self.history["val_accuracy"]))
             pd.DataFrame(self.history).rename_axis("epoch").to_csv(self.metric_dir / "training_history.csv")
@@ -1198,6 +1206,7 @@ class BrainTumorClassifier:
             # Check the inputs.
             if self.model is None:
                 raise ValueError("Train the model first.")
+
             # Feed the images in batches (without labels) and predict.
             dataset = make_tf_dataset(images, batch_size=PREDICTION_BATCH_SIZE).map(lambda batch, _: batch)
             return np.asarray(self.model.predict(dataset, verbose=0), dtype=np.float64)
@@ -1308,6 +1317,7 @@ def configure_logging(log_file: Path) -> None:
             force=True,
         )
     except OSError as error:
+        # Logging is not set up yet, so the error is only raised, not logged.
         raise BrainTumorClassifierError(f"Could not create the log file {log_file}.") from error
 
 
